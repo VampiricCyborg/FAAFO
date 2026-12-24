@@ -3,12 +3,14 @@ export const config = {
   loop: {
     fixedDt: 1 / 60,
     maxFrameDelta: 0.1, // seconds; longer frames slow the game instead of spiralling
-    reportInterval: 2, // seconds between console frame-time reports
   },
   render: {
     maxPixelRatio: 2,
     exposure: 1,
-    clearColor: 0x20242a,
+    clearColor: 0x9fb4c8,
+    terrainColor: 0x808080,
+    sunIntensity: 3,
+    fillIntensity: 0.5,
   },
   camera: {
     fov: 60,
@@ -44,11 +46,29 @@ export const config = {
     hillHeight: 5,
     slopeEpsilon: 1,
   },
-  // Placeholder scene for task 1.1.
-  cube: {
-    color: 0x808080,
-    spin: 0.8, // radians per second
-    sunIntensity: 3,
-    fillIntensity: 0.6,
+  // Debug free-fly camera.
+  fly: {
+    speed: 30, // m/s
+    boost: 5,
+    yaw: Math.PI / 4, // diagonal to the chunk grid: the worst case for streaming
+    pitch: -0.25,
+    clearance: 60,
+    lookAhead: 100,
+    climbRate: 1.5,
+    lookSpeed: 0.003,
+  },
+  metrics: {
+    refreshMs: 250,
+    // HUD rows, in order. Rows with no data yet read n/a.
+    timings: ['worker gen', 'integration', 'rapier step'],
+    counters: [
+      'draw calls',
+      'triangles',
+      'geometries',
+      'chunks',
+      'pending',
+      'chunks/s',
+      'colliders',
+    ],
   },
 };

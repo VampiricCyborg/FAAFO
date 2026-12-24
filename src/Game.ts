@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import { config } from './config';
+import { FlyCamera } from './camera/FlyCamera';
 import { Input } from './core/Input';
+import { Metrics } from './core/Metrics';
 import { createRenderer, handleResize } from './render/renderer';
+import { Chunk } from './world/Chunk';
+import { initHeightfield } from './world/heightfield';
+import { buildTerrainData } from './world/terrainData';
 
 export class Game {
   private readonly input = new Input();
+  private readonly metrics = new Metrics();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(
@@ -13,34 +19,33 @@ export class Game {
     config.camera.near,
     config.camera.far,
   );
-
-  private readonly cube: THREE.Mesh;
-  private prevAngle = 0;
-  private angle = 0;
+  private readonly flyCamera: FlyCamera;
 
   private lastTime = -1; // -1: no previous frame to measure from
   private accumulator = 0;
 
-  // Console frame report, until the metrics HUD arrives in task 1.6.
-  private frames = 0;
-  private steps = 0;
-  private intervalSum = 0;
-  private intervalMax = 0;
-  private cpuSum = 0;
-
   constructor(canvas: HTMLCanvasElement) {
+    initHeightfield(config.world.seed);
     this.renderer = createRenderer(canvas);
     handleResize(this.renderer, this.camera);
+    this.flyCamera = new FlyCamera(this.camera, canvas);
 
-    this.cube = new THREE.Mesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({ color: config.cube.color }),
-    );
-    const sun = new THREE.DirectionalLight(0xffffff, config.cube.sunIntensity);
-    sun.position.set(2, 3, 1.5);
-    this.scene.add(this.cube, sun, new THREE.AmbientLight(0xffffff, config.cube.fillIntensity));
-    this.camera.position.set(0, 1.2, 3);
-    this.camera.lookAt(0, 0, 0);
+    const sun = new THREE.DirectionalLight(0xffffff, config.render.sunIntensity);
+    sun.position.set(2, 2, 1);
+    this.scene.add(sun, new THREE.AmbientLight(0xffffff, config.render.fillIntensity));
+
+    for (let cx = -3; cx < 3; cx++) {
+      for (let cz = -5; cz < 1; cz++) {
+        const chunk = new Chunk(cx, cz, 0);
+        const start = performance.now();
+        const data = buildTerrainData(cx, cz);
+        const built = performance.now();
+        chunk.build(data);
+        this.scene.add(chunk.mesh!);
+        this.metrics.mark('worker gen', built - start);
+        this.metrics.mark('integration', performance.now() - built);
+      }
+    }
 
     // The time spent hidden is not a frame.
     document.addEventListener('visibilitychange', () => {
@@ -53,51 +58,28 @@ export class Game {
   }
 
   private readonly frame = (now: number): void => {
-    const cpuStart = performance.now();
+    this.metrics.beginFrame();
     const interval = this.lastTime < 0 ? 0 : (now - this.lastTime) / 1000;
     this.lastTime = now;
+    const delta = Math.min(interval, config.loop.maxFrameDelta);
 
-    const { fixedDt, maxFrameDelta } = config.loop;
-    this.accumulator += Math.min(interval, maxFrameDelta);
+    const { fixedDt } = config.loop;
+    this.accumulator += delta;
     while (this.accumulator >= fixedDt) {
       this.step(fixedDt);
       this.accumulator -= fixedDt;
-      this.steps++;
     }
 
-    this.syncVisuals(this.accumulator / fixedDt);
+    this.flyCamera.update(this.input, delta);
     this.renderer.render(this.scene, this.camera);
 
-    if (interval > 0) this.report(interval, performance.now() - cpuStart);
+    this.metrics.count('draw calls', this.renderer.info.render.calls);
+    this.metrics.count('triangles', this.renderer.info.render.triangles);
+    this.metrics.count('geometries', this.renderer.info.memory.geometries);
+    this.metrics.endFrame();
+    this.metrics.render();
   };
 
-  private step(dt: number): void {
-    this.prevAngle = this.angle;
-    const direction = this.input.isDown('ArrowLeft') ? -1 : 1;
-    this.angle += direction * config.cube.spin * dt;
-  }
-
-  private syncVisuals(alpha: number): void {
-    this.cube.rotation.y = this.prevAngle + (this.angle - this.prevAngle) * alpha;
-  }
-
-  private report(interval: number, cpuMs: number): void {
-    this.frames++;
-    this.intervalSum += interval;
-    this.intervalMax = Math.max(this.intervalMax, interval);
-    this.cpuSum += cpuMs;
-    if (this.intervalSum < config.loop.reportInterval) return;
-
-    console.info(
-      `frame mean ${((this.intervalSum / this.frames) * 1000).toFixed(2)}ms` +
-        ` max ${(this.intervalMax * 1000).toFixed(2)}ms` +
-        ` | cpu mean ${(this.cpuSum / this.frames).toFixed(2)}ms` +
-        ` | physics ${(this.steps / this.intervalSum).toFixed(1)} steps/s`,
-    );
-    this.frames = 0;
-    this.steps = 0;
-    this.intervalSum = 0;
-    this.intervalMax = 0;
-    this.cpuSum = 0;
-  }
+  // Physics arrives in task 2.1.
+  private step(_dt: number): void {}
 }
