@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { config } from '../config';
 import { terrainMaterial } from '../render/materials';
-import type { TerrainData } from './terrainData';
+import { borderVertex, type Lod, type TerrainData } from './terrainData';
 
 export interface ChunkKey {
   cx: number;
   cz: number;
 }
 
-function gridIndex(segments: number): THREE.BufferAttribute {
+/** Triangles for the grid and its skirt, which hangs from the border facing out. */
+function chunkIndex(segments: number): THREE.BufferAttribute {
   const row = segments + 1;
-  const index = new Uint16Array(segments * segments * 6);
+  const index = new Uint16Array(segments * segments * 6 + segments * 4 * 6);
   let o = 0;
   for (let j = 0; j < segments; j++) {
     for (let i = 0; i < segments; i++) {
@@ -23,18 +24,30 @@ function gridIndex(segments: number): THREE.BufferAttribute {
       index[o++] = a + row + 1;
     }
   }
+  for (let k = 0; k < row * 4; k++) {
+    if (k % row === segments) continue; // corner: the next side starts here
+    const a = borderVertex(segments, k);
+    const b = borderVertex(segments, k + 1);
+    const below = row * row + k;
+    index[o++] = a;
+    index[o++] = b;
+    index[o++] = below;
+    index[o++] = b;
+    index[o++] = below + 1;
+    index[o++] = below;
+  }
   return new THREE.BufferAttribute(index, 1);
 }
 
-// Every chunk has the same triangles, so they share one index buffer.
-const sharedIndex = gridIndex(config.chunk.segments);
+// Chunks of the same LOD have the same triangles, so they share an index buffer.
+const sharedIndex = config.chunk.segments.map(chunkIndex);
 
 export class Chunk {
   readonly key: ChunkKey;
-  readonly lod: 0 | 1;
+  readonly lod: Lod;
   mesh: THREE.Mesh | null = null;
 
-  constructor(cx: number, cz: number, lod: 0 | 1) {
+  constructor(cx: number, cz: number, lod: Lod) {
     this.key = { cx, cz };
     this.lod = lod;
   }
@@ -44,7 +57,7 @@ export class Chunk {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
-    geometry.setIndex(sharedIndex);
+    geometry.setIndex(sharedIndex[this.lod]!);
 
     // Known bounds, so three.js does not scan every vertex on this thread.
     const halfHeight = (data.maxY - data.minY) / 2;

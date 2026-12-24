@@ -22,7 +22,13 @@ export const config = {
   },
   chunk: {
     size: 128,
-    segments: 64, // 65 x 65 vertices
+    segments: [64, 32], // grid cells per side, by LOD
+    normalEpsilon: 2, // same for every LOD, so lighting matches across them
+    skirtDepth: 10, // hides cracks where two LODs meet
+    viewRadius: 5, // chunks, as a square ring
+    lodRings: 3, // rings drawn at full detail
+    maxInFlight: 4, // requests queued in the worker
+    integrationsPerFrame: 1,
   },
   // All lengths in metres. Changing any of these moves the golden heights.
   terrain: {
@@ -59,6 +65,7 @@ export const config = {
   },
   metrics: {
     refreshMs: 250,
+    rateWindow: 5, // seconds averaged for chunks/s
     // HUD rows, in order. Rows with no data yet read n/a.
     timings: ['worker gen', 'integration', 'rapier step'],
     counters: [
@@ -68,6 +75,7 @@ export const config = {
       'chunks',
       'pending',
       'chunks/s',
+      'capacity/s',
       'colliders',
     ],
   },

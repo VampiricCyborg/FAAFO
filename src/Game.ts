@@ -4,9 +4,8 @@ import { FlyCamera } from './camera/FlyCamera';
 import { Input } from './core/Input';
 import { Metrics } from './core/Metrics';
 import { createRenderer, handleResize } from './render/renderer';
-import { Chunk } from './world/Chunk';
+import { ChunkManager } from './world/ChunkManager';
 import { initHeightfield } from './world/heightfield';
-import { buildTerrainData } from './world/terrainData';
 
 export class Game {
   private readonly input = new Input();
@@ -20,6 +19,7 @@ export class Game {
     config.camera.far,
   );
   private readonly flyCamera: FlyCamera;
+  private readonly chunks: ChunkManager;
 
   private lastTime = -1; // -1: no previous frame to measure from
   private accumulator = 0;
@@ -34,18 +34,7 @@ export class Game {
     sun.position.set(2, 2, 1);
     this.scene.add(sun, new THREE.AmbientLight(0xffffff, config.render.fillIntensity));
 
-    for (let cx = -3; cx < 3; cx++) {
-      for (let cz = -5; cz < 1; cz++) {
-        const chunk = new Chunk(cx, cz, 0);
-        const start = performance.now();
-        const data = buildTerrainData(cx, cz);
-        const built = performance.now();
-        chunk.build(data);
-        this.scene.add(chunk.mesh!);
-        this.metrics.mark('worker gen', built - start);
-        this.metrics.mark('integration', performance.now() - built);
-      }
-    }
+    this.chunks = new ChunkManager(this.scene, config.world.seed, this.metrics);
 
     // The time spent hidden is not a frame.
     document.addEventListener('visibilitychange', () => {
@@ -71,6 +60,7 @@ export class Game {
     }
 
     this.flyCamera.update(this.input, delta);
+    this.chunks.update(this.camera.position, delta);
     this.renderer.render(this.scene, this.camera);
 
     this.metrics.count('draw calls', this.renderer.info.render.calls);

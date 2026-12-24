@@ -37,15 +37,18 @@ describe('heightfield', () => {
 });
 
 describe('chunk edges', () => {
-  const { segments } = config.chunk;
-  const row = segments + 1;
 
-  it.each([[0, 0], [-1, -1], [5, -7], [-40, 33], [900, -900]])(
-    'chunk %i,%i matches its +x and +z neighbours exactly',
-    (cx, cz) => {
-      const here = buildTerrainData(cx, cz);
-      const right = buildTerrainData(cx + 1, cz);
-      const below = buildTerrainData(cx, cz + 1);
+  const keys = [[0, 0], [-1, -1], [5, -7], [-40, 33], [900, -900]] as const;
+  const cases = keys.flatMap(([cx, cz]) => [[cx, cz, 0], [cx, cz, 1]] as const);
+
+  it.each(cases)(
+    'chunk %i,%i at LOD %i matches its +x and +z neighbours exactly',
+    (cx, cz, lod) => {
+      const segments = config.chunk.segments[lod]!;
+      const row = segments + 1;
+      const here = buildTerrainData(cx, cz, lod);
+      const right = buildTerrainData(cx + 1, cz, lod);
+      const below = buildTerrainData(cx, cz + 1, lod);
       for (let i = 0; i < row; i++) {
         const rightEdge = (i * row + segments) * 3;
         const leftEdge = i * row * 3;
@@ -60,6 +63,20 @@ describe('chunk edges', () => {
       }
     },
   );
+});
+
+describe('LOD', () => {
+  it('shares positions and normals between LODs at common vertices', () => {
+    const [fine, coarse] = [buildTerrainData(3, -2, 0), buildTerrainData(3, -2, 1)];
+    for (let j = 0; j <= 32; j++) {
+      for (let i = 0; i <= 32; i++) {
+        const a = (j * 2 * 65 + i * 2) * 3;
+        const b = (j * 33 + i) * 3;
+        expect(coarse.positions[b + 1]).toBe(fine.positions[a + 1]);
+        for (let k = 0; k < 3; k++) expect(coarse.normals[b + k]).toBeCloseTo(fine.normals[a + k]!, 5);
+      }
+    }
+  });
 });
 
 describe('golden heights', () => {
