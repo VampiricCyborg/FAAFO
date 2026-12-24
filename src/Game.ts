@@ -54,7 +54,7 @@ export class Game {
 
     this.chunks = new ChunkManager(this.scene, this.world, config.world.seed, this.metrics);
     this.vehicle = new Vehicle(this.world);
-    this.addPlaceholderCar();
+    this.scene.add(this.vehicle.visual);
     this.spawn();
     this.chaseCamera = new ChaseCamera(this.camera, canvas);
     this.flyCamera = new FlyCamera(this.camera, canvas);
@@ -172,23 +172,5 @@ export class Game {
     this.colliderLines.geometry.dispose();
     this.colliderLines.geometry = new THREE.BufferGeometry();
     this.colliderLines.geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-  }
-
-  /** A box and four cylinders, until the car model arrives in task 2.6. */
-  private addPlaceholderCar(): void {
-    const v = config.vehicle;
-    const paint = new THREE.MeshStandardMaterial({ color: 0xc8452d, roughness: 0.5 });
-    const rubber = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.9 });
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(v.halfWidth * 2, v.halfHeight * 2, v.halfLength * 2),
-      paint,
-    );
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.8), rubber);
-    cabin.position.set(0, v.halfHeight + 0.25, -0.2);
-    this.vehicle.visual.add(body, cabin);
-    const tyre = new THREE.CylinderGeometry(v.wheelRadius, v.wheelRadius, 0.25, 12);
-    tyre.rotateZ(Math.PI / 2);
-    for (const pivot of this.vehicle.wheelVisuals) pivot.add(new THREE.Mesh(tyre, rubber));
-    this.scene.add(this.vehicle.visual);
   }
 }

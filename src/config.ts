@@ -65,16 +65,16 @@ export const config = {
     rollInertiaScale: 1.6,
     centreOfMassY: -0.3, // below the middle of the body
     angularDamping: 0.6,
-    halfWidth: 0.85,
-    halfHeight: 0.35,
-    halfLength: 2,
+    halfWidth: 1.05,
+    halfHeight: 0.5,
+    halfLength: 1.95,
     bodyFriction: 0.25,
-    wheelX: 0.78,
-    wheelY: 0, // where the suspension rays start
-    wheelZFront: 1.25,
-    wheelZRear: -1.25,
-    wheelbase: 2.5,
-    wheelRadius: 0.36,
+    wheelX: 0.66,
+    wheelY: 0.042, // where the suspension rays start
+    wheelZFront: 1.02,
+    wheelZRear: -1.02,
+    wheelbase: 2.04,
+    wheelRadius: 0.465,
     suspensionLength: 0.5,
     suspensionTravel: 0.36,
     springStiffness: 26000,
@@ -105,6 +105,13 @@ export const config = {
     steerRate: 3,
     steerReturnRate: 6,
     pedalRate: 6,
+  },
+  // Fits Kenney's SUV to the physics body above.
+  carModel: {
+    scale: 1.55,
+    bodyHeight: 0.81, // body centre above the ground at rest
+    centreZ: 0.1, // model units: midpoint between the axles
+    wheelInset: 0.125, // model units
   },
   chase: {
     distance: 6.5,
