@@ -208,7 +208,7 @@ At 160 km/h that becomes \~3.8 straight and \~5.4 diagonal, so the gate is a **c
 - [x] **4.5 — Audio (4 h, cuttable).** Engine tone whose pitch and gain follow RPM derived from wheel speed, wind noise scaled by velocity, a tyre layer on contact. Web Audio directly, no library. Muted by default with an unmute button, since autoplay is blocked. *Gate: pitch tracks speed without audible stepping.*
 - [x] **4.6 — Final soak and fixes (6 h).** Twenty minutes of continuous driving at the highest preset. Fix whatever surfaces. Re-measure every budget and record the numbers. *Gate: the full budget table, with your actual values, written into the README.*
 - [ ] **4.7 — Build and publish (4 h).** `vite build`, verify asset paths, deploy to GitHub Pages or Netlify. Test in Chrome and Firefox, and on one lower-spec machine. *Gate: a stranger can open the URL and drive.*
-- [ ] **4.8 — README and demo capture (4 h).** Architecture overview, the measured budget table, a 30-second capture of driving, and an honest list of what is not implemented. *Gate: a reader understands the engineering without running it.*
+- [x] **4.8 — README and demo capture (4 h).** Architecture overview, the measured budget table, a 30-second capture of driving, and an honest list of what is not implemented. *Gate: a reader understands the engineering without running it.*
 
 **A note on what to do with the remaining time if a week finishes early.** Do not start a second biome. Spend it on 2.5 — driving feel — or on 3.7, the visual pass. A game with one beautiful region that drives well beats two mediocre ones, and the brief’s own pillar is that the environment is the reward.
 
