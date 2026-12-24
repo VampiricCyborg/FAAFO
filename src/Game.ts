@@ -10,7 +10,10 @@ import { createTuningPanel } from './ui/tuning';
 import { Vehicle } from './vehicle/Vehicle';
 import { VehicleInput } from './vehicle/VehicleInput';
 import { ChunkManager } from './world/ChunkManager';
-import { initHeightfield, sampleHeight, slopeAt } from './world/heightfield';
+import { initHeightfield, sampleHeight } from './world/heightfield';
+import { createRoadMeshes } from './world/roadMesh';
+import { generateRoads } from './world/roadNetwork';
+import type { RoadData } from './world/Roads';
 
 const scratch = new THREE.Vector3();
 
@@ -18,6 +21,7 @@ export class Game {
   readonly vehicle: Vehicle;
   readonly chunks: ChunkManager;
   readonly metrics = new Metrics();
+  readonly roads: RoadData;
 
   private readonly input = new Input();
   private readonly vehicleInput = new VehicleInput();
@@ -43,7 +47,10 @@ export class Game {
   private accumulator = 0;
 
   constructor(canvas: HTMLCanvasElement) {
-    initHeightfield(config.world.seed);
+    const { seed } = config.world;
+    initHeightfield(seed);
+    this.roads = generateRoads(seed);
+    initHeightfield(seed, this.roads);
     this.world.timestep = config.loop.fixedDt;
     this.renderer = createRenderer(canvas);
     handleResize(this.renderer, this.camera);
@@ -52,7 +59,8 @@ export class Game {
     sun.position.set(2, 2, 1);
     this.scene.add(sun, new THREE.AmbientLight(0xffffff, config.render.fillIntensity));
 
-    this.chunks = new ChunkManager(this.scene, this.world, config.world.seed, this.metrics);
+    this.chunks = new ChunkManager(this.scene, this.world, this.metrics, seed, this.roads);
+    this.scene.add(createRoadMeshes(this.roads));
     this.vehicle = new Vehicle(this.world);
     this.scene.add(this.vehicle.visual);
     this.spawn();
@@ -127,23 +135,12 @@ export class Game {
     this.vehicle.afterStep();
   }
 
-  /** Starts on the flattest ground near the origin. */
+  /** Starts on the loop road, facing along it. */
   private spawn(): void {
-    let best = Infinity;
-    let bestX = 0;
-    let bestZ = 0;
-    for (let x = -400; x <= 400; x += 25) {
-      for (let z = -400; z <= 400; z += 25) {
-        const slope =
-          slopeAt(x, z) + slopeAt(x + 6, z) + slopeAt(x - 6, z) + slopeAt(x, z + 6) + slopeAt(x, z - 6);
-        if (slope >= best) continue;
-        best = slope;
-        bestX = x;
-        bestZ = z;
-      }
-    }
-    scratch.set(bestX, sampleHeight(bestX, bestZ) + config.vehicle.spawnHeight, bestZ);
-    this.vehicle.resetTo(scratch, 0);
+    const line = this.roads.polylines[0]!;
+    const [x, y, z, nextX, , nextZ] = line as unknown as number[];
+    scratch.set(x!, y! + config.vehicle.spawnHeight, z!);
+    this.vehicle.resetTo(scratch, Math.atan2(nextX! - x!, nextZ! - z!));
   }
 
   /** Puts the car back on its wheels where it is. */

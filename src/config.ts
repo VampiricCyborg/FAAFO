@@ -14,7 +14,7 @@ export const config = {
   },
   camera: {
     fov: 60,
-    near: 0.1,
+    near: 0.3,
     far: 2000,
   },
   world: {
@@ -51,6 +51,31 @@ export const config = {
     hillGain: 0.4,
     hillHeight: 5,
     slopeEpsilon: 1,
+  },
+  roads: {
+    regionHalf: 2000, // roads exist within this distance of the origin
+    halfWidth: 4,
+    shoulder: 3, // flat ground beside the road
+    falloff: 28, // over which terrain returns to its natural height
+    loopNodes: 6,
+    loopRadius: 1250,
+    nodeSearch: 220,
+    crossRoadSpread: -0.2, // cosine: how directly opposite the cross road's ends are
+    gridStep: 20,
+    comfortGrade: 0.045, // grade at which a metre of road costs twice as much
+    separation: 80,
+    crossingPenalty: 40,
+    pointSpacing: 8,
+    smoothPasses: 12,
+    minRadius: 16,
+    bendRounds: 200,
+    heightPasses: 30,
+    finalHeightPasses: 6,
+    maxGrade: 0.14,
+    lift: 0.04, // road surface above the terrain it lies on
+    meshStep: 2,
+    pieceLength: 200,
+    textureLength: 16,
   },
   physics: {
     gravity: -9.81,

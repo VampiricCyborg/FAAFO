@@ -2,9 +2,10 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type * as THREE from 'three';
 import { config } from '../config';
 import type { Metrics } from '../core/Metrics';
-import type { TerrainRequest, TerrainResponse } from '../workers/terrain.worker';
+import type { TerrainInit, TerrainRequest, TerrainResponse } from '../workers/terrain.worker';
 import { Chunk } from './Chunk';
 import { sampleHeight } from './heightfield';
+import type { RoadData } from './Roads';
 import type { Lod } from './terrainData';
 
 const { size, viewRadius, lodRings } = config.chunk;
@@ -43,9 +44,12 @@ export class ChunkManager {
   constructor(
     private readonly scene: THREE.Scene,
     private readonly world: RAPIER.World,
-    private readonly seed: number,
     private readonly metrics: Metrics,
+    seed: number,
+    roads: RoadData,
   ) {
+    const init: TerrainInit = { seed, roads };
+    this.worker.postMessage(init);
     this.worker.onmessage = (event: MessageEvent<TerrainResponse>) => {
       this.ready.push(event.data);
       this.metrics.mark('worker gen', event.data.ms);
@@ -170,7 +174,7 @@ export class ChunkManager {
       this.pending++;
       if (this.inFlight.size >= config.chunk.maxInFlight || this.inFlight.has(key)) continue;
       this.inFlight.add(key);
-      const request: TerrainRequest = { seed: this.seed, cx, cz, lod };
+      const request: TerrainRequest = { cx, cz, lod };
       this.worker.postMessage(request);
     }
   }

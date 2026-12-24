@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { hashCoords, mulberry32 } from '../src/core/rng';
 import { initHeightfield, sampleHeight } from '../src/world/heightfield';
+import { generateRoads } from '../src/world/roadNetwork';
 import { buildTerrainData } from '../src/world/terrainData';
 
 // Never weaken these. See "Determinism and testing" in FAAFO.md.
@@ -63,6 +64,35 @@ describe('chunk edges', () => {
       }
     },
   );
+});
+
+describe('roads', () => {
+  it('are identical for the same seed, and drivable', () => {
+    const first = generateRoads(config.world.seed);
+    initHeightfield(config.world.seed);
+    expect(generateRoads(config.world.seed)).toEqual(first);
+    for (const line of first.polylines) {
+      for (let i = 0; i + 5 < line.length; i += 3) {
+        const run = Math.hypot(line[i + 3]! - line[i]!, line[i + 5]! - line[i + 2]!);
+        expect(Math.abs(line[i + 4]! - line[i + 1]!) / run).toBeLessThan(config.roads.maxGrade * 1.2);
+      }
+    }
+  });
+
+  it('keep chunk edges matched where they flatten the terrain', () => {
+    const roads = generateRoads(config.world.seed);
+    initHeightfield(config.world.seed, roads);
+    const { size } = config.chunk;
+    const [x, , z] = roads.polylines[0]!;
+    const [cx, cz] = [Math.floor(x! / size), Math.floor(z! / size)];
+    for (let dx = -2; dx <= 2; dx++) {
+      const here = buildTerrainData(cx + dx, cz, 0);
+      const right = buildTerrainData(cx + dx + 1, cz, 0);
+      for (let i = 0; i < 65; i++) {
+        expect(here.positions[(i * 65 + 64) * 3 + 1]).toBe(right.positions[i * 65 * 3 + 1]);
+      }
+    }
+  });
 });
 
 describe('LOD', () => {
