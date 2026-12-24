@@ -52,6 +52,79 @@ export const config = {
     hillHeight: 5,
     slopeEpsilon: 1,
   },
+  physics: {
+    gravity: -9.81,
+    colliderRings: 2, // chunks around the player with physics terrain
+    terrainFriction: 0.8,
+  },
+  // SI units. Editable live in the tuning panel (F4).
+  vehicle: {
+    mass: 1200,
+    spawnHeight: 1, // above the ground
+    inertiaScale: 1.2,
+    rollInertiaScale: 1.6,
+    centreOfMassY: -0.3, // below the middle of the body
+    angularDamping: 0.6,
+    halfWidth: 0.85,
+    halfHeight: 0.35,
+    halfLength: 2,
+    bodyFriction: 0.25,
+    wheelX: 0.78,
+    wheelY: 0, // where the suspension rays start
+    wheelZFront: 1.25,
+    wheelZRear: -1.25,
+    wheelbase: 2.5,
+    wheelRadius: 0.36,
+    suspensionLength: 0.5,
+    suspensionTravel: 0.36,
+    springStiffness: 26000,
+    damperBump: 2600,
+    damperRebound: 3400,
+    bumpStopStiffness: 120000,
+    maxWheelLoad: 24000,
+    droopRate: 2,
+    engineForce: 7600,
+    reverseForce: 4500,
+    reverseSpeed: 9,
+    topSpeedKmh: 140,
+    driveFront: 0.4, // share of engine force; the rest goes to the rear
+    airDrag: 0.6,
+    coastDeceleration: 0.9,
+    brakeForce: 13000,
+    brakeFront: 0.6,
+    handbrakeForce: 9000,
+    handbrakeGrip: 0.55, // sliding grip of the locked rear wheels
+    holdSpeed: 0.7, // m/s
+    tyreGrip: 1.15,
+    tyreStiffness: 27, // per metre of tread deflection, times load
+    tyreDamping: 2.2,
+    tyreRelaxation: 0.4,
+    rollInfluence: 0.35, // 0: never leans, 1: full physical lever arm
+    maxSteer: 0.6,
+    steerSlip: 0.05,
+    steerRate: 3,
+    steerReturnRate: 6,
+    pedalRate: 6,
+  },
+  chase: {
+    distance: 6.5,
+    distancePerSpeed: 0.05, // extra metres per m/s
+    height: 2.4,
+    lookHeight: 1.1,
+    lookAhead: 0.12, // seconds of travel
+    positionTime: 0.12, // spring time constants, seconds
+    yawTime: 0.18,
+    fov: 58,
+    fovPerSpeed: 0.45, // extra degrees per m/s
+    fovMax: 78,
+    fovTime: 0.35,
+    orbitSpeed: 0.005,
+    orbitHold: 1.5, // seconds before the view swings back behind the car
+    orbitReturn: 0.5,
+    clearance: 0.8, // above the terrain
+    cockpitY: 0.75,
+    cockpitZ: 0.15,
+  },
   // Debug free-fly camera.
   fly: {
     speed: 30, // m/s
@@ -67,8 +140,9 @@ export const config = {
     refreshMs: 250,
     rateWindow: 5, // seconds averaged for chunks/s
     // HUD rows, in order. Rows with no data yet read n/a.
-    timings: ['worker gen', 'integration', 'rapier step'],
+    timings: ['worker gen', 'integration', 'collider', 'rapier step'],
     counters: [
+      'km/h',
       'draw calls',
       'triangles',
       'geometries',

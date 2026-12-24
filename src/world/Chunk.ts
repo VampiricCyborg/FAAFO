@@ -1,3 +1,4 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { config } from '../config';
 import { terrainMaterial } from '../render/materials';
@@ -42,10 +43,14 @@ function chunkIndex(segments: number): THREE.BufferAttribute {
 // Chunks of the same LOD have the same triangles, so they share an index buffer.
 const sharedIndex = config.chunk.segments.map(chunkIndex);
 
+const colliderHeights = new Float32Array((config.chunk.segments[0]! + 1) ** 2);
+const colliderScale = { x: config.chunk.size, y: 1, z: config.chunk.size };
+
 export class Chunk {
   readonly key: ChunkKey;
   readonly lod: Lod;
   mesh: THREE.Mesh | null = null;
+  collider: RAPIER.Collider | null = null;
 
   constructor(cx: number, cz: number, lod: Lod) {
     this.key = { cx, cz };
@@ -72,7 +77,39 @@ export class Chunk {
     this.mesh.updateMatrix();
   }
 
-  /** Frees the geometry. Materials are shared and stay alive. */
+  /** Physics terrain with the same vertices and triangles as the mesh. */
+  addCollider(world: RAPIER.World): void {
+    if (this.collider || !this.mesh) return;
+    const { size } = config.chunk;
+    const segments = config.chunk.segments[this.lod]!;
+    const row = segments + 1;
+    const positions = this.mesh.geometry.getAttribute('position').array;
+    // Rapier wants the matrix column by column: columns run along x, rows along z.
+    for (let i = 0; i < row; i++) {
+      for (let j = 0; j < row; j++) {
+        colliderHeights[i * row + j] = positions[(j * row + i) * 3 + 1]!;
+      }
+    }
+    // Heightfields are centred on their origin; chunks start at their corner.
+    this.collider = world.createCollider(
+      RAPIER.ColliderDesc.heightfield(
+        segments,
+        segments,
+        colliderHeights.subarray(0, row * row),
+        colliderScale,
+      )
+        .setTranslation((this.key.cx + 0.5) * size, 0, (this.key.cz + 0.5) * size)
+        .setFriction(config.physics.terrainFriction),
+    );
+  }
+
+  removeCollider(world: RAPIER.World): void {
+    if (!this.collider) return;
+    world.removeCollider(this.collider, false);
+    this.collider = null;
+  }
+
+  /** Remove the collider first. Frees the geometry. Materials are shared and stay alive. */
   dispose(): void {
     if (!this.mesh) return;
     this.mesh.removeFromParent();
