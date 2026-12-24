@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FAAFO</title>
+    <link rel="icon" href="data:," />
+    <script type="module" crossorigin src="./assets/index-DLQFqexQ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Db23iAx3.css">
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="speedometer"><span id="speed">0</span> km/h</div>
+    <div id="clock">
+      <label>
+        Time of day
+        <input id="time" type="range" min="0" max="1" step="0.001" />
+      </label>
+      <label><input id="auto-time" type="checkbox" /> Let time pass</label>
+    </div>
+
+    <main id="menu">
+      <h1>FAAFO</h1>
+      <p id="loading">Building the mountains…</p>
+      <div id="title-actions" hidden>
+        <button id="continue">Continue</button>
+        <button id="new">New drive</button>
+      </div>
+      <div id="pause-actions" hidden>
+        <button id="resume">Resume</button>
+      </div>
+      <div id="settings">
+        <label>
+          Quality
+          <select id="quality">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <button id="sound">Sound off</button>
+      </div>
+      <dl>
+        <dt>W A S D / arrows</dt><dd>Drive</dd>
+        <dt>Space</dt><dd>Handbrake</dd>
+        <dt>Mouse drag</dt><dd>Look around</dd>
+        <dt>C</dt><dd>Hood view</dd>
+        <dt>R</dt><dd>Put the car back on its wheels</dd>
+        <dt>Esc</dt><dd>Pause</dd>
+      </dl>
+    </main>
+
+  </body>
+</html>
