@@ -9,7 +9,8 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = config.render.exposure;
-  renderer.setClearColor(config.render.clearColor);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   return renderer;
 }
 

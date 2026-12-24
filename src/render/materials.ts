@@ -3,10 +3,111 @@ import { config } from '../config';
 import { mulberry32 } from '../core/rng';
 
 // Shared by every chunk. Never dispose these when a chunk unloads.
-export const terrainMaterial = new THREE.MeshStandardMaterial({
-  color: config.render.terrainColor,
-  roughness: 1,
-});
+
+const textures = new Map<string, THREE.Texture>();
+
+/** Must finish before the first frame, or the terrain renders black. */
+export async function loadTerrainTextures(): Promise<void> {
+  const loader = new THREE.TextureLoader();
+  await Promise.all(
+    ['grass', 'rock', 'snow', 'grass_normal', 'rock_normal'].map(async (name) => {
+      const texture = await loader.loadAsync(
+        `${import.meta.env.BASE_URL}assets/terrain/${name}.jpg`,
+      );
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = config.terrainMaterial.anisotropy;
+      if (!name.endsWith('_normal')) texture.colorSpace = THREE.SRGBColorSpace;
+      textures.set(name, texture);
+    }),
+  );
+}
+
+/** Grass, rock and snow, blended by slope and altitude in the fragment shader. */
+export const terrainMaterial = new THREE.MeshStandardMaterial({ roughness: 1 });
+terrainMaterial.onBeforeCompile = (shader) => {
+  const m = config.terrainMaterial;
+  Object.assign(shader.uniforms, {
+    grassMap: { value: textures.get('grass') },
+    rockMap: { value: textures.get('rock') },
+    snowMap: { value: textures.get('snow') },
+    grassNormal: { value: textures.get('grass_normal') },
+    rockNormal: { value: textures.get('rock_normal') },
+    grassTint: { value: new THREE.Color(m.grassTint) },
+    dryTint: { value: new THREE.Color(m.dryTint) },
+    rockTint: { value: new THREE.Color(m.rockTint) },
+    snowTint: { value: new THREE.Color(m.snowTint) },
+    snowLine: { value: new THREE.Vector2(m.snowLow, m.snowHigh) },
+    rockSlope: { value: new THREE.Vector2(Math.cos(m.rockSlopeHigh), Math.cos(m.rockSlopeLow)) },
+    tiling: { value: new THREE.Vector3(1 / m.grassSize, 1 / m.rockSize, 1 / m.snowSize) },
+  });
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying vec3 vUp;')
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+      vUp = normal;`,
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+      varying vec3 vWorld;
+      varying vec3 vUp;
+      uniform sampler2D grassMap, rockMap, snowMap, grassNormal, rockNormal;
+      uniform vec3 grassTint, dryTint, rockTint, snowTint, tiling;
+      uniform vec2 snowLine, rockSlope;
+      // Rock is projected along three axes, so cliffs do not stretch it.
+      vec3 triplanarWeights(vec3 n) {
+        vec3 w = pow(abs(n), vec3(5.0));
+        return w / (w.x + w.y + w.z);
+      }
+      vec3 rockAt(vec3 p, vec3 w) {
+        return texture2D(rockMap, p.zy).rgb * w.x
+          + texture2D(rockMap, p.xz).rgb * w.y
+          + texture2D(rockMap, p.xy).rgb * w.z;
+      }`,
+    )
+    .replace(
+      '#include <map_fragment>',
+      `vec3 upN = normalize(vUp);
+      vec3 axes = triplanarWeights(upN);
+      vec2 gUv = vWorld.xz * tiling.x;
+      vec3 rPos = vWorld * tiling.y;
+      // A second, larger sample of each texture hides its repetition.
+      vec3 grassFine = texture2D(grassMap, gUv).rgb;
+      vec3 grassFar = texture2D(grassMap, gUv.yx * 0.137 + 0.37).rgb;
+      vec3 rockTex = rockAt(rPos, axes);
+      // Far cliffs show many repeats at once: fade to a much larger scale.
+      float far = smoothstep(60.0, 260.0, length(vViewPosition));
+      rockTex = mix(rockTex, rockAt(rPos.zxy * 0.173 + 0.31, axes.zxy), 0.25 + 0.6 * far);
+      float broad = grassFar.g * 2.0;
+      float patches = texture2D(snowMap, vWorld.xz * 0.0021).g;
+
+      vec3 grass = grassFine * (0.45 + broad) * mix(grassTint, dryTint, smoothstep(0.35, 0.75, broad));
+      vec3 rock = rockTex * (0.6 + broad * 0.7) * rockTint;
+      vec3 snow = texture2D(snowMap, vWorld.xz * tiling.z).rgb * snowTint;
+
+      float detail = (grassFine.g - 0.25) * 0.25 + (patches - 0.6) * 0.1;
+      float rockiness = 1.0 - smoothstep(rockSlope.x, rockSlope.y, upN.y + detail);
+      float snowiness = smoothstep(snowLine.x, snowLine.y, vWorld.y + detail * 120.0)
+        * smoothstep(0.55, 0.8, upN.y);
+      diffuseColor.rgb = mix(mix(grass, rock, rockiness), snow, snowiness);`,
+    )
+    .replace(
+      '#include <normal_fragment_maps>',
+      `vec3 gn = texture2D(grassNormal, gUv).xyz * 2.0 - 1.0;
+      vec3 rx = texture2D(rockNormal, rPos.zy).xyz * 2.0 - 1.0;
+      vec3 ry = texture2D(rockNormal, rPos.xz).xyz * 2.0 - 1.0;
+      vec3 rz = texture2D(rockNormal, rPos.xy).xyz * 2.0 - 1.0;
+      vec3 rockBump = vec3(0.0, rx.y, rx.x) * axes.x
+        + vec3(ry.x, 0.0, ry.y) * axes.y
+        + vec3(rz.x, rz.y, 0.0) * axes.z;
+      vec3 bump = mix(vec3(gn.x, 0.0, gn.y) * 0.6, rockBump * 1.1, rockiness) * (1.0 - snowiness * 0.8);
+      normal = normalize((viewMatrix * vec4(normalize(upN + bump), 0.0)).xyz);`,
+    );
+};
 
 /** Asphalt with edge lines and a dashed centre line, drawn once at startup. */
 function roadTexture(): THREE.CanvasTexture {

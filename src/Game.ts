@@ -6,6 +6,7 @@ import { FlyCamera } from './camera/FlyCamera';
 import { Input } from './core/Input';
 import { Metrics } from './core/Metrics';
 import { createRenderer, handleResize } from './render/renderer';
+import { Sky } from './render/sky';
 import { createTuningPanel } from './ui/tuning';
 import { Vehicle } from './vehicle/Vehicle';
 import { VehicleInput } from './vehicle/VehicleInput';
@@ -22,6 +23,7 @@ export class Game {
   readonly chunks: ChunkManager;
   readonly metrics = new Metrics();
   readonly roads: RoadData;
+  readonly sky: Sky;
 
   private readonly input = new Input();
   private readonly vehicleInput = new VehicleInput();
@@ -55,9 +57,8 @@ export class Game {
     this.renderer = createRenderer(canvas);
     handleResize(this.renderer, this.camera);
 
-    const sun = new THREE.DirectionalLight(0xffffff, config.render.sunIntensity);
-    sun.position.set(2, 2, 1);
-    this.scene.add(sun, new THREE.AmbientLight(0xffffff, config.render.fillIntensity));
+    this.sky = new Sky(this.scene);
+    this.sky.setTime(config.sky.startTime);
 
     this.chunks = new ChunkManager(this.scene, this.world, this.metrics, seed, this.roads);
     this.scene.add(createRoadMeshes(this.roads));
@@ -110,6 +111,7 @@ export class Game {
     }
 
     this.chunks.update(this.flying ? this.camera.position : this.vehicle.position, delta);
+    this.sky.follow(this.vehicle.position);
     this.vehicle.syncVisuals(this.accumulator / fixedDt);
     if (this.flying) this.flyCamera.update(this.input, delta);
     else this.chaseCamera.update(this.vehicle, delta);

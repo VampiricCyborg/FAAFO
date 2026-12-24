@@ -89,6 +89,11 @@ export function sampleHeight(wx: number, wz: number): number {
   return roads ? roads.flatten(wx, wz, height) : height;
 }
 
+/** Metres to the nearest road centre line, or Infinity when none is close. */
+export function roadDistance(wx: number, wz: number): number {
+  return roads ? roads.nearestDistance(wx, wz) : Infinity;
+}
+
 /** Steepness in radians. */
 export function slopeAt(wx: number, wz: number): number {
   const e = t.slopeEpsilon;

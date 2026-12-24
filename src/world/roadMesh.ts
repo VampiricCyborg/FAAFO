@@ -12,14 +12,17 @@ export function createRoadMeshes(data: RoadData): THREE.Group {
   const { meshStep, pieceLength, halfWidth, textureLength } = config.roads;
 
   for (const line of data.polylines) {
-    const spline = new THREE.CatmullRomCurve3(
-      Array.from({ length: line.length / 3 }, (_, i) =>
-        new THREE.Vector3(line[i * 3], 0, line[i * 3 + 2]),
-      ),
-    );
     const segments = line.length / 3 - 1;
+    // A loop repeats its first point at the end; a closed spline must not.
+    const closed = line[0] === line[segments * 3] && line[2] === line[segments * 3 + 2];
+    const points = Array.from(
+      { length: closed ? segments : segments + 1 },
+      (_, i) => new THREE.Vector3(line[i * 3], 0, line[i * 3 + 2]),
+    );
+    const spline = new THREE.CatmullRomCurve3(points, closed);
     const length = segments * config.roads.pointSpacing;
     const rows = Math.round(length / meshStep);
+    const repeats = Math.round(length / textureLength); // whole, so a loop's dashes meet
     const rowsPerPiece = Math.round(pieceLength / meshStep);
     const point = new THREE.Vector3();
     const tangent = new THREE.Vector3();
@@ -45,7 +48,7 @@ export function createRoadMeshes(data: RoadData): THREE.Group {
           positions[v * 3 + 1] = sampleHeight(x, z) + config.roads.lift;
           positions[v * 3 + 2] = z;
           uvs[v * 2] = u;
-          uvs[v * 2 + 1] = ((start + j) * meshStep) / textureLength;
+          uvs[v * 2 + 1] = ((start + j) / rows) * repeats;
           if (j < count - 1 && i < ACROSS - 1) {
             index.push(v, v + ACROSS, v + 1, v + 1, v + ACROSS, v + ACROSS + 1);
           }

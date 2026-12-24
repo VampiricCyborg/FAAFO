@@ -84,6 +84,9 @@ export class ChunkManager {
       this.cx = cx;
       this.cz = cz;
       this.unloadDistant();
+      for (const chunk of this.chunks.values()) {
+        chunk.setRing(this.ringOf(chunk.key.cx, chunk.key.cz));
+      }
     }
     const integrated = this.integrateReady();
     this.requestMissing();
@@ -127,6 +130,7 @@ export class ChunkManager {
       const start = performance.now();
       const chunk = new Chunk(cx, cz, lod);
       chunk.build(next.data);
+      chunk.setRing(ringIndex);
       this.scene.add(chunk.mesh!);
       if (old) this.release(old);
       this.chunks.set(key, chunk);

@@ -16,6 +16,11 @@ export async function loadCarModel(vehicle: Vehicle): Promise<void> {
     return object;
   };
 
+  gltf.scene.traverse((object) => {
+    object.castShadow = true;
+    object.receiveShadow = true;
+  });
+
   const body = part('body');
   body.scale.setScalar(m.scale);
   body.position.multiplyScalar(m.scale);

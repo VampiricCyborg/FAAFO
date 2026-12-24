@@ -1,0 +1,55 @@
+import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
+import { config } from '../config';
+import { hashCoords, mulberry32 } from '../core/rng';
+import { roadDistance, sampleHeight, slopeAt } from './heightfield';
+
+// Decides where trees and rocks stand. Runs in the terrain worker.
+// Each chunk has its own generator, so load order cannot change the result.
+
+/** Column-major 4x4 instance matrices relative to the chunk, one array per asset. */
+export type ScatterData = Float32Array<ArrayBuffer>[];
+
+let forest: NoiseFunction2D;
+
+export function initScatter(seed: number): void {
+  forest = createNoise2D(mulberry32(hashCoords(seed, 200, 0)));
+}
+
+export function buildScatter(seed: number, cx: number, cz: number): ScatterData {
+  const { size } = config.chunk;
+  const s = config.scatter;
+  const random = mulberry32(hashCoords(hashCoords(seed, 201, 0), cx, cz));
+  const out: number[][] = s.assets.map(() => []);
+
+  // One asset per group and chunk keeps draw calls down; neighbours vary.
+  const chosen = s.groups.map((group) => group[Math.floor(random() * group.length)]!);
+
+  for (const type of chosen) {
+    const asset = s.assets[type]!;
+    for (let n = 0; n < asset.attempts; n++) {
+      // Draw every number up front: a rejected spot must not shift later ones.
+      const x = random() * size;
+      const z = random() * size;
+      const chance = random();
+      const turn = random() * Math.PI * 2;
+      const scale = asset.scaleMin + random() * (asset.scaleMax - asset.scaleMin);
+
+      const wx = cx * size + x;
+      const wz = cz * size + z;
+      if (roadDistance(wx, wz) < config.roads.halfWidth + asset.roadGap) continue;
+      const y = sampleHeight(wx, wz);
+      if (y > asset.maxAltitude) continue;
+      if (slopeAt(wx, wz) > asset.maxSlope) continue;
+      const cover = forest(wx / s.forestWavelength, wz / s.forestWavelength) * 0.5 + 0.5;
+      const thinning = Math.min(1, (asset.maxAltitude - y) / s.treelineBand);
+      const odds = asset.clumped ? cover * cover * 1.6 * thinning : 0.6;
+      if (chance > odds) continue;
+
+      const c = Math.cos(turn) * scale;
+      const d = Math.sin(turn) * scale;
+      const sink = asset.sink * scale;
+      out[type]!.push(c, 0, -d, 0, 0, scale, 0, 0, d, 0, c, 0, x, y - sink, z, 1);
+    }
+  }
+  return out.map((list) => new Float32Array(list));
+}
