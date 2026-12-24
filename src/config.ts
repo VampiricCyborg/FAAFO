@@ -30,10 +30,10 @@ export const config = {
     rangeLow: -0.55,
     rangeHigh: 0.45,
     foothill: 0.22, // share of mountain height left in the valleys
-    mountainHeight: 300,
-    ridgeWavelength: 1100,
+    mountainHeight: 260,
+    ridgeWavelength: 1200,
     ridgeOctaves: 5,
-    ridgeGain: 0.42,
+    ridgeGain: 0.36,
     ridgeDetailGain: 1.6,
     plateauHeight: 95,
     plateauBand: 30,

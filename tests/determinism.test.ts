@@ -61,3 +61,11 @@ describe('chunk edges', () => {
     },
   );
 });
+
+describe('golden heights', () => {
+  // Re-record only in tasks 1.3 and 3.2, with explicit approval.
+  it('match the recorded snapshot', () => {
+    const golden = points.slice(0, 20).map(([x, z]) => ({ x, z, height: sampleHeight(x, z) }));
+    expect(golden).toMatchSnapshot();
+  });
+});
