@@ -13,7 +13,7 @@ This is not a reduced version of FAAFO. It is the one subsystem stack that prove
 | Area | Original brief | This month |
 | --- | --- | --- |
 | Regions | 4 (city, rainforest, mountains, snowlands) | 1 (mountains) |
-| World size | 8–16 km² | \~2 km² bounded, streaming proven for more |
+| World size | 8–16 km² | Infinite streamed terrain; roads only within a \~4 × 4 km region |
 | On foot | Walk, run, jump, animated protagonist | Cut entirely |
 | Vehicle | 1 procedural car | 1 CC0 car mesh, procedural wheels + raycast physics |
 | Interiors | 4 enterable | None |
@@ -126,23 +126,23 @@ These are the numbers. Every task gate in this document refers to them, and the 
 
 | Metric | Budget | Why this number |
 | --- | --- | --- |
-| p99 frame time | ≤ 20 ms | 60 FPS is 16.7 ms; p99 under 20 catches stutter that average FPS hides |
-| Mean frame time | ≤ 14 ms | Leaves headroom for the features added in later weeks |
+| p99 frame time | ≤ 20 ms | Measured on the interval between frames; catches stutter that average FPS hides |
+| Mean CPU frame time | ≤ 14 ms | Measured as main-thread work per frame, because vsync pins the interval; leaves headroom for later weeks |
 | Main-thread chunk integration | ≤ 4 ms per chunk | Mesh upload + collider creation; anything more must be sliced across frames |
-| Worker chunk generation | ≤ 60 ms per chunk | Off-thread, so a larger budget is fine; must sustain 3/sec |
-| Sustained streaming rate | ≥ 3 chunks/sec | Derived below; this is the make-or-break number |
+| Worker chunk generation | ≤ 60 ms per chunk | Off-thread, so a larger budget is fine; must sustain 6/sec |
+| Streaming capacity | ≥ 6 chunks/sec, backlog not growing | Derived below; this is the make-or-break number |
 | Draw calls | ≤ 400 | Instanced scatter must keep this flat as density rises |
 | Triangles on screen | ≤ 2.5 M | Terrain is \~1 M of it at a 5-chunk radius |
 | Rapier step time | ≤ 3 ms | One vehicle plus nearby heightfield colliders only |
 | Resident colliders | ≤ 25 chunks | Collider radius is 2 chunks, not the full view radius |
-| GC pauses | 0 per minute while driving | Enforced by the no-allocation rule, verified in the Performance panel |
+| GC pauses | None causing a visible hitch while driving | Streaming and Rapier calls allocate, so zero is unrealistic; verified by hand in the Performance panel, not on the HUD |
 | Heap growth over 20 min | < 50 MB | Catches leaked geometries and materials on chunk unload |
 
 ### Where the streaming number comes from
 
-With 128 × 128 unit chunks and a car at 100 km/h (27.8 m/s), you cross a chunk boundary every 4.6 seconds. At a 5-chunk view radius you have 121 chunks resident, and crossing a boundary demands a fresh row of about 11 chunks. That is **11 chunks per 4.6 s ≈ 2.4 chunks/sec**, so budget 3/sec for margin and for diagonal travel, which is worse.
+With 128 × 128 unit chunks and a car at 100 km/h (27.8 m/s), you cross a chunk boundary every 4.6 seconds. At a 5-chunk view radius you have 121 chunks resident, and crossing a boundary demands a fresh row of about 11 chunks. That is **11 chunks per 4.6 s ≈ 2.4 chunks/sec**, and diagonal travel needs √2 times that, ≈ 3.4 chunks/sec.
 
-If the car can reach 160 km/h, that becomes \~3.8 chunks/sec and you will need either a larger chunk size or a lower top speed. Decide the top speed in week 2 and re-derive this number rather than hoping.
+At 160 km/h that becomes \~3.8 straight and \~5.4 diagonal, so the gate is a **capacity of 6 chunks/sec**. Measure capacity while the queue is non-empty: steady flight at 30 m/s only requests \~2.6/sec, so the observed rate says nothing about the limit. Decide the top speed in week 2 and re-derive this number rather than hoping.
 
 ### The two traps
 
@@ -157,14 +157,16 @@ If the car can reach 160 km/h, that becomes \~3.8 chunks/sec and you will need e
 - [ ] **1.1 — Project skeleton (2 h).** Vite + TypeScript strict, `index.html` with a full-bleed canvas, `renderer.ts` with ACES tone mapping and resize handling, `Game.ts` with a fixed-timestep loop (accumulator at 1/60, interpolated render), `config.ts` with placeholder constants, `Input.ts`. *Gate: a grey cube renders, resizes cleanly, and the loop reports a stable frame time.*
 - [ ] **1.2 — Seeded RNG and noise (3 h).** `rng.ts`: mulberry32 plus `hashCoords(seed, x, z)` producing a stable per-coordinate seed. `heightfield.ts`: `sampleHeight(wx, wz)` from 5–6 fBm octaves with ridged noise for peaks and domain warping. World coordinates only. *Gate: `determinism.test.ts` passes — the same coordinates return bit-identical heights across runs, and two adjacent chunks agree exactly on their shared edge vertices.*
 - [ ] **1.3 — Terrain shaping (4 h).** Tune the noise into mountains that are actually drivable: ridges, valleys, plateaus, and slopes under 30° across a reasonable fraction of the map. Add a `slopeAt(wx, wz)` helper. *Gate: a top-down debug render shows recognisable ridge-and-valley structure, not uniform noise bumps.*
+**Order change:** do 1.6 before 1.4, because the gates from 1.4 onward need its numbers.
+
 - [ ] **1.4 — Single chunk mesh (4 h).** `Chunk.ts` builds a 65×65 vertex plane over a 128×128 unit footprint, with correct normals computed from `sampleHeight` rather than from the mesh (so edges match neighbours). One shared `MeshStandardMaterial`. *Gate: one chunk renders with correct lighting; a second chunk placed beside it shows no visible seam and no normal discontinuity.*
 - [ ] **1.5 — Move generation into a worker (5 h).** `terrain.worker.ts` receives `(seed, chunkX, chunkZ)` and transfers back `Float32Array` positions and normals. The main thread only uploads to a `BufferGeometry`. *Gate: generation time reported separately for worker and main thread; main-thread integration ≤ 4 ms.*
-- [ ] **1.6 — Metrics HUD (3 h).** `Metrics.ts`: rolling frame-time histogram with mean and p99, draw calls and triangles from `renderer.info`, resident chunk count, chunks generated per second, worker and integration times, JS heap size. Fixed overlay, toggled with F3. *Gate: all eleven budget metrics visible live.*
+- [ ] **1.6 — Metrics HUD (3 h).** `Metrics.ts`: rolling frame-time histogram with mean and p99, draw calls and triangles from `renderer.info`, resident chunk count, chunks generated per second, worker and integration times, JS heap size. Fixed overlay, toggled with F3. *Gate: every budget metric that page code can measure is visible live; Rapier step and collider rows read “n/a” until week 2; GC is checked in the Performance panel.*
 - [ ] **1.7 — Chunk streaming ring (6 h).** `ChunkManager.ts`: maintain chunks within a radius of the camera, load nearest-first from a priority queue, unload beyond radius + 1 with full disposal. Cap integrations at one or two per frame so a burst never blows the frame budget. *Gate: fly at 30 m/s for 3 minutes — chunk count stays constant, no hitch above 25 ms.*
 - [ ] **1.8 — Two-level LOD (5 h).** Chunks beyond 3 rings use a 33×33 mesh. Skirts or a one-vertex overlap to hide crack seams. *Gate: triangles on screen drop by roughly half with no visible popping at the LOD boundary.*
-- [ ] **1.9 — Soak test and fixes (6 h).** Fly continuously for 20 minutes. Watch heap, chunk count, and p99. Fix every leak found — undisposed geometries, retained worker messages, growing arrays. *Gate: heap growth < 50 MB over 20 minutes, zero GC pauses while moving.*
+- [ ] **1.9 — Soak test and fixes (6 h).** Fly continuously for 20 minutes. Watch heap, chunk count, and p99. Fix every leak found — undisposed geometries, retained worker messages, growing arrays. *Gate: heap growth < 50 MB over 20 minutes, no GC pause causing a visible hitch while moving.*
 
-**Hard decision point at the end of week 1.** If sustained streaming sits below 3 chunks/sec or p99 is above 20 ms, do not proceed to week 2. Fix it by raising chunk size to 192 or 256 units, dropping the view radius to 4, or reducing the vertex grid to 49×49. Changing these is cheap now and impossible later.
+**Hard decision point at the end of week 1.** If streaming capacity sits below 6 chunks/sec or p99 is above 20 ms, do not proceed to week 2. Fix it by raising chunk size to 192 or 256 units, dropping the view radius to 4, or reducing the vertex grid to 49×49. Changing these is cheap now and impossible later.
 
 ## Week 2 — The car (\~38 h)
 
@@ -188,7 +190,7 @@ If the car can reach 160 km/h, that becomes \~3.8 chunks/sec and you will need e
 - [ ] **3.1 — Road network (7 h).** `Roads.ts`: a deterministic spline network generated from the world seed — a few long routes that follow valleys and switchback up slopes. Sample the spline to a polyline, query road proximity by world position. *Gate: the same seed always produces the same network; roads are continuous across chunk boundaries.*
 - [ ] **3.2 — Road meshes and terrain flattening (6 h).** Extrude a ribbon mesh along each spline with a centre line. Critically, `sampleHeight` must flatten terrain toward the road height within a falloff radius — the road conforms to the land and the land conforms back. *Gate: drive a full route end to end with no terrain poking through the road surface and no sudden vertical steps.*
 - [ ] **3.3 — Terrain material (5 h).** A custom shader or `onBeforeCompile` patch blending rock, grass, and snow by height and slope, with triplanar projection on steep faces to kill texture stretching. Sourced CC0 albedo/normal/roughness maps. *Gate: cliffs read as rock, flats as grass, peaks as snow, with no visible tiling at driving speed.*
-- [ ] **3.4 — Scatter system (7 h).** `Scatter.ts`: per-chunk instanced trees and rocks placed from `hashCoords`, respecting slope limits, altitude bands (no trees above the treeline), and road exclusion zones. One `InstancedMesh` per asset type per chunk, or better, per ring. *Gate: draw calls stay under 400 with scatter enabled; placement is identical across runs; nothing grows in the road.*
+- [ ] **3.4 — Scatter system (7 h).** `Scatter.ts`: per-chunk instanced trees and rocks placed from `hashCoords`, respecting slope limits, altitude bands (no trees above the treeline), and road exclusion zones. One `InstancedMesh` per asset type per ring, or scatter limited to nearby chunks: six types across 121 chunks would be up to 726 draw calls. *Gate: draw calls stay under 400 with scatter enabled; placement is identical across runs; nothing grows in the road.*
 - [ ] **3.5 — Scatter LOD and density (4 h).** Reduce instance count with distance, cull entirely beyond the mid ring, and wire density to the quality preset. *Gate: all frame budgets hold with scatter at high density.*
 - [ ] **3.6 — Sky, sun, and fog (5 h).** `sky.ts`: a gradient sky dome or three.js `Sky`, one directional sun with a tight shadow cascade around the player only, hemisphere fill light, exponential-squared fog tuned to hide the chunk horizon. *Gate: the streaming boundary is invisible — no chunks visibly popping in at the fog line.*
 - [ ] **3.7 — Visual pass (4 h).** Exposure, fog colour and density, sun angle and colour, material roughness values, light intensities. No post-processing yet — get the base image right first. *Gate: take three screenshots from different viewpoints; they should look like somewhere you would want to drive.*
@@ -201,7 +203,7 @@ If the car can reach 160 km/h, that becomes \~3.8 chunks/sec and you will need e
 
 - [ ] **4.1 — Time of day (4 h).** Sun elevation and azimuth, sky tint, fog colour, light intensity and colour all driven by one `timeOfDay` value in 0–1. A slider in the HUD sets it directly, plus an optional auto-advance at a slow rate. *Gate: dragging the slider sweeps dawn through night with no popping, and golden hour genuinely looks good.*
 - [ ] **4.2 — Minimap (5 h).** `minimap.ts`: a 2D canvas drawing the road polylines in view-space around the player, plus a heading arrow and a north marker. No render-to-texture — lines on a canvas are far cheaper. *Gate: costs under 0.5 ms per frame and stays correct across the whole map.*
-- [ ] **4.3 — Save and load (4 h).** `save.ts`: `{version, seed, car:{position, rotation, velocity}, timeOfDay, settings}` to `localStorage`. Autosave every 30 s and on page hide. Load restores the car and resumes streaming around it. Invalid or old-version saves are discarded safely, never crashed on. *Gate: reload the page and resume within one metre of where you stopped; corrupt the stored JSON by hand and confirm a clean new session.*
+- [ ] **4.3 — Save and load (4 h).** `save.ts`: the `SaveV1` contract to `localStorage`; the car resumes at rest. Autosave every 30 s and on page hide. Load restores the car and resumes streaming around it. Invalid or old-version saves are discarded safely, never crashed on. *Gate: reload the page and resume within one metre of where you stopped; corrupt the stored JSON by hand and confirm a clean new session.*
 - [ ] **4.4 — UI shell (5 h).** Title screen with New / Continue, pause overlay on Esc that actually halts the physics accumulator, a settings panel with quality presets (low/medium/high driving view radius, scatter density, shadow resolution, pixel ratio), and a controls legend. *Gate: switching presets takes effect immediately and each one holds its own frame budget.*
 - [ ] **4.5 — Audio (4 h, cuttable).** Engine tone whose pitch and gain follow RPM derived from wheel speed, wind noise scaled by velocity, a tyre layer on contact. Web Audio directly, no library. Muted by default with an unmute button, since autoplay is blocked. *Gate: pitch tracks speed without audible stepping.*
 - [ ] **4.6 — Final soak and fixes (6 h).** Twenty minutes of continuous driving at the highest preset. Fix whatever surfaces. Re-measure every budget and record the numbers. *Gate: the full budget table, with your actual values, written into the README.*
@@ -223,6 +225,11 @@ export function hashCoords(seed: number, x: number, z: number): number;
 // Called by the mesher, the collider, the scatter placer and the road
 // flattener. All four MUST agree, so none of them may compute height
 // any other way.
+// initHeightfield must run once per realm (main thread AND worker) first.
+// RoadData is plain transferable data, defined in task 3.1.
+export function initHeightfield(seed: number, roads?: RoadData): void;
+// Terrain before road flattening. ONLY road generation may call this.
+export function baseHeight(wx: number, wz: number): number;
 export function sampleHeight(wx: number, wz: number): number;
 export function slopeAt(wx: number, wz: number): number;      // radians
 export function biomeBlend(wx: number, wz: number): number;    // 0 rock .. 1 snow
@@ -322,9 +329,9 @@ Vehicle forces are applied before the Rapier step, never after. Chunk streaming 
 
 ## Determinism and testing
 
-Write almost no tests. Write these four, in week 1, and never delete them — they are the only ones that pay for themselves on a project this size, and they catch the exact failures an agent introduces.
+Write almost no tests. Write these four — the first two in week 1, scatter with 3.4, save with 4.3 — and never delete them — they are the only ones that pay for themselves on a project this size, and they catch the exact failures an agent introduces.
 
-1. **Golden heights.** Twenty fixed world coordinates, their heights recorded to a snapshot file. Any change to the noise pipeline that alters them fails loudly. This is what stops an agent “improving” the terrain shaping and silently breaking your saves.
+1. **Golden heights.** Twenty fixed world coordinates, their heights recorded to a snapshot file. Any change to the noise pipeline that alters them fails loudly. This is what stops an agent “improving” the terrain shaping and silently breaking your saves. Re-record the snapshot only in tasks 1.3 and 3.2, each time with explicit approval.
 2. **Chunk edge continuity.** For a set of adjacent chunk pairs, every vertex on the shared edge must match to within a floating-point epsilon. This is the seam test, and it will fail the first time someone passes a local coordinate where a world coordinate belongs.
 3. **Scatter determinism.** Generate the scatter set for one chunk twice, in different orders, and assert identical positions. Catches shared mutable RNG state — a very common agent bug, since the natural implementation is one module-level generator.
 4. **Save round-trip.** Serialize, deserialize, assert deep equality; then feed in malformed JSON, a missing field, and a wrong version, and assert `load()` returns null rather than throwing.
