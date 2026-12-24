@@ -4,7 +4,7 @@ import type { Vehicle } from '../vehicle/Vehicle';
 import { sampleHeight } from '../world/heightfield';
 
 // Follows the car with critically damped springs, so it never overshoots.
-// Drag to orbit, C for the cockpit view.
+// Drag to orbit, C for the hood view.
 
 const forward = new THREE.Vector3();
 const target = new THREE.Vector3();
@@ -16,7 +16,7 @@ function wrap(angle: number): number {
 }
 
 export class ChaseCamera {
-  private cockpit = false;
+  private onHood = false;
   private started = false;
   private yaw = 0;
   private yawVelocity = 0;
@@ -41,7 +41,7 @@ export class ChaseCamera {
       this.sinceOrbit = 0;
     });
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyC' && !e.repeat && this.enabled) this.cockpit = !this.cockpit;
+      if (e.code === 'KeyC' && !e.repeat && this.enabled) this.onHood = !this.onHood;
     });
   }
 
@@ -98,8 +98,8 @@ export class ChaseCamera {
     this.lift = position.y + (liftError + k * dt) * decay;
     this.liftVelocity = (this.liftVelocity - w * k * dt) * decay;
 
-    if (this.cockpit) {
-      target.set(0, c.cockpitY, c.cockpitZ).applyQuaternion(quaternion).add(position);
+    if (this.onHood) {
+      target.set(0, c.hoodY, c.hoodZ).applyQuaternion(quaternion).add(position);
       this.camera.position.copy(target);
       look
         .set(Math.sin(this.orbitYaw), -this.orbitPitch, Math.cos(this.orbitYaw))

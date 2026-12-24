@@ -66,7 +66,7 @@ export const config = {
     heightPasses: 30,
     finalHeightPasses: 6,
     maxGrade: 0.14,
-    lift: 0.04, // road surface above the terrain it lies on
+    lift: 0.07, // road surface above the terrain it lies on
     meshStep: 2,
     pieceLength: 200,
     textureLength: 16,
@@ -115,13 +115,16 @@ export const config = {
     startTime: 0.36,
     fogReach: 1.75, // fog thickness at the edge of the loaded terrain
     sunTilt: 0.35,
+    moonElevation: -0.14,
     minLightElevation: 0.12, // keeps shadows finite at dawn and dusk
     shadowHalf: 45, // metres around the car
     shadowDistance: 150,
     // Blended by the sine of the sun's elevation.
     looks: [
-      { elevation: -0.3, zenith: 0x05070f, horizon: 0x101827, sun: 0x8fa8d8, sunIntensity: 0.35, fillIntensity: 0.5 },
-      { elevation: -0.06, zenith: 0x1d2a4d, horizon: 0x7a5a5e, sun: 0xff8a4a, sunIntensity: 0.3, fillIntensity: 0.7 },
+      // Direct light is zero at moonElevation, where the sun hands over to the moon.
+      { elevation: -0.4, zenith: 0x0d1730, horizon: 0x24344f, sun: 0xa9c0ea, sunIntensity: 1.5, fillIntensity: 4 },
+      { elevation: -0.14, zenith: 0x16223f, horizon: 0x4a4a62, sun: 0xff8a4a, sunIntensity: 0, fillIntensity: 2.6 },
+      { elevation: -0.03, zenith: 0x24365f, horizon: 0x9a6a62, sun: 0xff8a4a, sunIntensity: 0.6, fillIntensity: 1.5 },
       { elevation: 0.08, zenith: 0x3f659f, horizon: 0xf0a878, sun: 0xffa056, sunIntensity: 2.6, fillIntensity: 1 },
       { elevation: 0.35, zenith: 0x3a7bc8, horizon: 0xc3d6e4, sun: 0xffe2b8, sunIntensity: 3.6, fillIntensity: 1.3 },
       { elevation: 1, zenith: 0x2a6cc0, horizon: 0xb9d3e8, sun: 0xfff4e2, sunIntensity: 4, fillIntensity: 1.5 },
@@ -204,8 +207,8 @@ export const config = {
     orbitHold: 1.5, // seconds before the view swings back behind the car
     orbitReturn: 0.5,
     clearance: 0.8, // above the terrain
-    cockpitY: 0.75,
-    cockpitZ: 0.15,
+    hoodY: 0.75,
+    hoodZ: 1.15,
   },
   // Debug free-fly camera.
   fly: {
@@ -219,7 +222,7 @@ export const config = {
     lookSpeed: 0.003,
   },
   quality: {
-    low: { viewRadius: 5, scatterDensity: 0.4, shadowMapSize: 0, maxPixelRatio: 0.8, detail: false },
+    low: { viewRadius: 5, scatterDensity: 0.4, shadowMapSize: 0, maxPixelRatio: 0.7, detail: false },
     medium: { viewRadius: 6, scatterDensity: 0.75, shadowMapSize: 1024, maxPixelRatio: 1, detail: true },
     high: { viewRadius: 8, scatterDensity: 1, shadowMapSize: 2048, maxPixelRatio: 1.25, detail: true },
   },

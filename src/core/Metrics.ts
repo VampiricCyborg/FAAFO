@@ -32,6 +32,7 @@ export class Metrics {
 
   constructor() {
     this.panel.id = 'metrics';
+    this.panel.hidden = true;
     document.body.append(this.panel);
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'F3') return;

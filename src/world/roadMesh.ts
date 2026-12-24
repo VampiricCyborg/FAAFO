@@ -33,7 +33,8 @@ export function createRoadMeshes(data: RoadData): THREE.Group {
       const uvs = new Float32Array(count * ACROSS * 2);
       const index: number[] = [];
       for (let j = 0; j < count; j++) {
-        const t = (start + j) / rows;
+        // A loop's last row must be exactly its first.
+        const t = closed && start + j === rows ? 0 : (start + j) / rows;
         spline.getPoint(t, point);
         spline.getTangent(t, tangent);
         const flat = Math.hypot(tangent.x, tangent.z);

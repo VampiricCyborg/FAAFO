@@ -114,6 +114,9 @@ export class Sky {
     const { sunTilt, minLightElevation } = config.sky;
     this.direction.set(Math.cos(angle), Math.sin(angle), sunTilt).normalize();
     this.lightDirection.copy(this.direction);
+    if (this.direction.y < config.sky.moonElevation) {
+      this.lightDirection.set(-this.direction.x, -this.direction.y, this.direction.z);
+    }
     this.lightDirection.y = Math.max(minLightElevation, this.lightDirection.y);
     this.lightDirection.normalize();
 
@@ -128,7 +131,7 @@ export class Sky {
     this.uniforms.horizon.value.lerpColors(a.horizon, b.horizon, t);
     this.sun.color.lerpColors(a.sun, b.sun, t);
     this.sun.intensity = a.sunIntensity + (b.sunIntensity - a.sunIntensity) * t;
-    this.uniforms.glow.value.copy(this.sun.color).multiplyScalar(elevation > -0.12 ? 1 : 0);
+    this.uniforms.glow.value.copy(this.sun.color).multiplyScalar(THREE.MathUtils.smoothstep(elevation, -0.14, -0.02));
     this.uniforms.night.value = 1 - THREE.MathUtils.smoothstep(elevation, -0.25, -0.02);
     this.fog.color.copy(this.uniforms.horizon.value);
     this.fill.color.copy(this.uniforms.zenith.value).lerp(this.uniforms.horizon.value, 0.5);
