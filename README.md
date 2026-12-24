@@ -2,6 +2,8 @@
 
 Drive an SUV through an endless, procedurally generated mountain range in the browser. No objectives: there is a 12.6 km loop road, a 4.2 km road across the middle, and wilderness in every direction.
 
+**[Play it in your browser](https://vampiriccyborg.github.io/FAAFO/)** (desktop, with a keyboard) · **[Watch 30 seconds of driving](docs/driving.mp4)**
+
 Built with TypeScript, three.js and Rapier. No framework and no game engine.
 
 ![Driving through a pine forest below snowy peaks](docs/forest-road.jpg)
@@ -47,25 +49,34 @@ Every constant is in `src/config.ts`.
 
 ## Measured performance
 
-High preset, 1540 x 788 window at 1.25x scaling, Chrome, RTX 3050 Laptop, 144 Hz display. Taken from a 24-second automated drive along the loop road.
+High preset at 1920 x 1080 (rendered pixels), Chrome, RTX 3050 Laptop on mains power, 144 Hz display. Taken from one 20-minute automated drive: 26.8 km around the loop road, averaging 80 km/h and peaking at 136, with the time of day passing.
 
 | Metric | Budget | Measured |
 | --- | --- | --- |
-| p99 frame time | ≤ 20 ms | 7.5 ms |
-| Mean CPU frame time | ≤ 14 ms | 3.5 ms |
-| Chunk integration, main thread | ≤ 4 ms | 0.15 ms (max 0.6) |
-| Chunk generation, worker | ≤ 60 ms | 16 ms mean (one took 83) |
-| Streaming capacity | ≥ 6 chunks/s | 42 chunks/s |
-| Draw calls | ≤ 400 | 300 to 353 |
-| Triangles | ≤ 2.5 M | 0.76 M |
-| Rapier step | ≤ 3 ms | 0.15 ms (max 0.3) |
+| p99 frame time | ≤ 20 ms | 9.6 ms |
+| Mean CPU frame time | ≤ 14 ms | 4.0 ms |
+| Chunk integration, main thread | ≤ 4 ms | 0.24 ms (max 3.8) |
+| Chunk generation, worker | ≤ 60 ms | 12 ms mean (1.8% took longer than 60, max 237) |
+| Streaming capacity | ≥ 6 chunks/s | 127 chunks/s median, 9.4 at worst |
+| Draw calls | ≤ 400 | 398 at most |
+| Triangles | ≤ 2.5 M | 1.12 M at most |
+| Rapier step | ≤ 3 ms | 0.16 ms (p99 0.6, max 6.2) |
 | Chunks with colliders | ≤ 25 | 25 |
-| Heap growth over 20 minutes | < 50 MB | **not yet measured on the full game** |
-| GC pauses causing a hitch | none | **not yet measured on the full game** |
+| Heap growth over 20 minutes | < 50 MB | none: 12.7 MB before, 9.3 MB after |
+| Frames over 25 ms | none noticeable | 11 of 172,272, the longest 48 ms, all in the last two minutes |
 
-The 20-minute driving soak was cut short after two minutes when the test machine ran low on memory. The same test on terrain streaming alone passed: the heap went from 13.1 to 12.9 MB, and the longest GC pause in its last minute was 8.6 ms.
+Draw calls have almost no room left, so anything new in the scene has to be instanced or replace something.
 
-On integrated Intel UHD graphics, short drives averaged 9.6 ms per frame on Low (p99 21 ms, slightly over budget; its resolution has since been reduced but not re-measured) and 18.6 ms on Medium (p99 28 ms, over budget).
+The same drive on battery, with other programs busy, had a p99 of 20.4 ms, just over budget. Chunk generation averaged 287 ms, so distant terrain sometimes arrived late. The heap still did not grow.
+
+On integrated Intel UHD graphics, in one-minute drives with the window at 1080p:
+
+| Preset | Rendered at | Mean frame | p99 |
+| --- | --- | --- | --- |
+| Low | 1075 x 604 | 10.6 ms | 17.6 ms |
+| Medium | 1536 x 864 | 25.1 ms | 39.2 ms (over budget) |
+
+The game starts on Medium, so choose Low on integrated graphics. The build also runs without errors in Zen, which uses Firefox's engine (Gecko 162). It has not been tested in Firefox itself or on a second computer.
 
 ## Not implemented
 
