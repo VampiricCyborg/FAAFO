@@ -11,6 +11,7 @@ await Promise.all([RAPIER.init(), loadScatterAssets(), loadTerrainTextures()]);
 const game = new Game(canvas);
 await loadCarModel(game.vehicle);
 game.start();
+document.querySelector('#loading')?.remove();
 
 // For the console and automated drives.
 (window as { game?: Game }).game = game;

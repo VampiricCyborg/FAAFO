@@ -28,7 +28,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 export class Sky {
   readonly sun = new THREE.DirectionalLight();
   private readonly fill = new THREE.HemisphereLight();
-  private readonly fog = new THREE.FogExp2(0, config.sky.fogDensity);
+  private readonly fog = new THREE.FogExp2(0, 0.002);
   private readonly direction = new THREE.Vector3(); // towards the sun
   private readonly lightDirection = new THREE.Vector3(); // never below the horizon
   private readonly dome: THREE.Mesh;
@@ -81,9 +81,7 @@ export class Sky {
     this.dome.renderOrder = -1;
     this.dome.frustumCulled = false;
 
-    const { shadowHalf, shadowMapSize } = config.sky;
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.setScalar(shadowMapSize);
+    const { shadowHalf } = config.sky;
     this.sun.shadow.camera.left = -shadowHalf;
     this.sun.shadow.camera.right = shadowHalf;
     this.sun.shadow.camera.top = shadowHalf;
@@ -95,6 +93,20 @@ export class Sky {
 
     scene.fog = this.fog;
     scene.add(this.dome, this.sun, this.sun.target, this.fill);
+  }
+
+  /** Fog thick enough that terrain fades out before it ends. */
+  setViewDistance(metres: number): void {
+    this.fog.density = config.sky.fogReach / metres;
+  }
+
+  /** Zero turns shadows off. */
+  setShadowMapSize(size: number): void {
+    this.sun.castShadow = size > 0;
+    if (size === 0 || size === this.sun.shadow.mapSize.x) return;
+    this.sun.shadow.mapSize.setScalar(size);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
   }
 
   setTime(time: number): void {

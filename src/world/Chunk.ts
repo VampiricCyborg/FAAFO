@@ -93,9 +93,9 @@ export class Chunk {
   }
 
   /** Thins trees and rocks with distance. Their order is random, so any prefix is even. */
-  setRing(ring: number): void {
+  setRing(ring: number, density: number): void {
     const s = config.scatter;
-    const share = (s.densityByRing[ring] ?? 0) * s.density;
+    const share = (s.densityByRing[ring] ?? 0) * density;
     for (const mesh of this.scatter) {
       mesh.count = Math.ceil((mesh.instanceMatrix.count * share) - 1e-6);
       mesh.visible = mesh.count > 0;

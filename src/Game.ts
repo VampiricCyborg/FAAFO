@@ -5,8 +5,13 @@ import { ChaseCamera } from './camera/ChaseCamera';
 import { FlyCamera } from './camera/FlyCamera';
 import { Input } from './core/Input';
 import { Metrics } from './core/Metrics';
+import { CarAudio } from './audio/CarAudio';
+import { setTerrainDetail } from './render/materials';
 import { createRenderer, handleResize } from './render/renderer';
 import { Sky } from './render/sky';
+import { load, save, type Quality } from './save/save';
+import { Hud } from './ui/hud';
+import { Minimap } from './ui/minimap';
 import { createTuningPanel } from './ui/tuning';
 import { Vehicle } from './vehicle/Vehicle';
 import { VehicleInput } from './vehicle/VehicleInput';
@@ -45,6 +50,17 @@ export class Game {
     new THREE.LineBasicMaterial({ color: 0x00ff66 }),
   );
 
+  private readonly audio = new CarAudio();
+  private readonly hud: Hud;
+  private readonly minimap: Minimap;
+  private readonly applySize: () => void;
+  private quality: Quality = config.session.defaultQuality;
+  private volume = 0;
+  private timeOfDay = config.sky.startTime;
+  private playing = false; // false on the title screen and while paused
+  private started = false; // nothing worth saving before the first drive
+  private sinceSave = 0;
+
   private lastTime = -1; // -1: no previous frame to measure from
   private accumulator = 0;
 
@@ -55,10 +71,13 @@ export class Game {
     initHeightfield(seed, this.roads);
     this.world.timestep = config.loop.fixedDt;
     this.renderer = createRenderer(canvas);
-    handleResize(this.renderer, this.camera);
+    this.applySize = handleResize(
+      this.renderer,
+      this.camera,
+      () => config.quality[this.quality].maxPixelRatio,
+    );
 
     this.sky = new Sky(this.scene);
-    this.sky.setTime(config.sky.startTime);
 
     this.chunks = new ChunkManager(this.scene, this.world, this.metrics, seed, this.roads);
     this.scene.add(createRoadMeshes(this.roads));
@@ -74,7 +93,7 @@ export class Game {
     this.scene.add(this.colliderLines);
 
     window.addEventListener('keydown', (e) => {
-      if (e.repeat) return;
+      if (e.repeat || !this.playing) return;
       if (e.code === 'KeyR') this.recover();
       if (e.code === 'KeyG') this.toggleFlying();
       if (e.code === 'F6') {
@@ -85,7 +104,45 @@ export class Game {
     // The time spent hidden is not a frame.
     document.addEventListener('visibilitychange', () => {
       this.lastTime = -1;
+      if (document.hidden) this.saveNow();
     });
+    window.addEventListener('pagehide', () => this.saveNow());
+
+    this.minimap = new Minimap(this.roads);
+    this.hud = new Hud({
+      onNew: () => {
+        this.spawn();
+        this.setTime(config.sky.startTime);
+        this.play();
+      },
+      onContinue: () => this.play(),
+      onPause: (paused) => {
+        this.playing = !paused;
+        this.saveNow();
+      },
+      onTime: (time) => this.setTime(time),
+      onQuality: (quality) => this.setQuality(quality),
+      onVolume: (volume) => {
+        this.volume = volume;
+        this.audio.setVolume(volume);
+      },
+    });
+
+    // A save from another world cannot be continued in this one.
+    const saved = load();
+    const usable = saved !== null && saved.seed === seed;
+    if (usable) {
+      this.vehicle.placeAt(scratch.fromArray(saved.car.p), new THREE.Quaternion(...saved.car.q));
+      this.timeOfDay = saved.timeOfDay;
+      this.quality = saved.settings.quality;
+      this.volume = saved.settings.volume;
+      // Browsers allow sound only after a click; any click on the menu will do.
+      window.addEventListener('click', () => this.audio.setVolume(this.volume), { once: true });
+    }
+    this.setTime(this.timeOfDay);
+    this.setQuality(this.quality);
+    this.hud.setSettings(this.quality, this.volume);
+    this.hud.showTitle(usable);
   }
 
   start(): void {
@@ -100,7 +157,8 @@ export class Game {
 
     // Physics waits until there is terrain to stand on.
     const { fixedDt } = config.loop;
-    if (this.chunks.hasGround(this.vehicle.position.x, this.vehicle.position.z)) {
+    const { position } = this.vehicle;
+    if (this.playing && this.chunks.hasGround(position.x, position.z)) {
       this.accumulator += delta;
     } else {
       this.accumulator = 0;
@@ -111,11 +169,23 @@ export class Game {
     }
 
     this.chunks.update(this.flying ? this.camera.position : this.vehicle.position, delta);
-    this.sky.follow(this.vehicle.position);
+    if (this.playing) {
+      if (this.hud.autoTime) this.setTime((this.timeOfDay + delta / config.session.dayLength) % 1);
+      this.sinceSave += delta;
+      if (this.sinceSave >= config.session.autosaveSeconds) this.saveNow();
+    }
+    this.sky.follow(position);
     this.vehicle.syncVisuals(this.accumulator / fixedDt);
     if (this.flying) this.flyCamera.update(this.input, delta);
     else this.chaseCamera.update(this.vehicle, delta);
     if (this.colliderLines.visible) this.updateColliderLines();
+
+    this.audio.update(this.vehicle, this.vehicleInput.state.throttle, this.playing);
+    this.hud.setSpeed(this.vehicle.speedKmh);
+    const mapStart = performance.now();
+    scratch.set(0, 0, 1).applyQuaternion(this.vehicle.visual.quaternion);
+    this.minimap.update(position.x, position.z, Math.atan2(scratch.x, scratch.z));
+    this.metrics.mark('minimap', performance.now() - mapStart);
 
     this.renderer.render(this.scene, this.camera);
 
@@ -135,6 +205,41 @@ export class Game {
     this.world.step();
     this.metrics.mark('rapier step', performance.now() - start);
     this.vehicle.afterStep();
+  }
+
+  private play(): void {
+    this.playing = true;
+    this.started = true;
+    this.chaseCamera.snap();
+  }
+
+  private setTime(time: number): void {
+    this.timeOfDay = time;
+    this.sky.setTime(time);
+    this.hud.setTime(time);
+  }
+
+  private setQuality(quality: Quality): void {
+    this.quality = quality;
+    const q = config.quality[quality];
+    this.chunks.setQuality(q.viewRadius, q.scatterDensity);
+    this.sky.setViewDistance(q.viewRadius * config.chunk.size);
+    this.sky.setShadowMapSize(q.shadowMapSize);
+    setTerrainDetail(q.detail);
+    this.applySize();
+  }
+
+  private saveNow(): void {
+    if (!this.started) return;
+    this.sinceSave = 0;
+    const { position: p, rotation: r } = this.vehicle;
+    save({
+      version: 1,
+      seed: config.world.seed,
+      car: { p: [p.x, p.y, p.z], q: [r.x, r.y, r.z, r.w] },
+      timeOfDay: this.timeOfDay,
+      settings: { quality: this.quality, volume: this.volume },
+    });
   }
 
   /** Starts on the loop road, facing along it. */

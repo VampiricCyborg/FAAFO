@@ -5,7 +5,6 @@ export const config = {
     maxFrameDelta: 0.1, // seconds; longer frames slow the game instead of spiralling
   },
   render: {
-    maxPixelRatio: 2,
     exposure: 1,
   },
   camera: {
@@ -21,7 +20,6 @@ export const config = {
     segments: [64, 32], // grid cells per side, by LOD
     normalEpsilon: 2, // same for every LOD, so lighting matches across them
     skirtDepth: 10, // hides cracks where two LODs meet
-    viewRadius: 8, // chunks, as a square ring
     lodRings: 3, // rings drawn at full detail
     maxInFlight: 4, // requests queued in the worker
     integrationsPerFrame: 1,
@@ -90,7 +88,6 @@ export const config = {
   scatter: {
     // Share of instances drawn, by distance in chunks from the player.
     densityByRing: [1, 1, 1, 0.8, 0.6, 0.4, 0.25],
-    density: 1,
     maxHeight: 16, // tallest asset, for culling
     shadowRings: 1,
     forestWavelength: 420,
@@ -116,12 +113,11 @@ export const config = {
   },
   sky: {
     startTime: 0.36,
-    fogDensity: 0.0017,
+    fogReach: 1.75, // fog thickness at the edge of the loaded terrain
     sunTilt: 0.35,
     minLightElevation: 0.12, // keeps shadows finite at dawn and dusk
     shadowHalf: 45, // metres around the car
     shadowDistance: 150,
-    shadowMapSize: 2048,
     // Blended by the sine of the sun's elevation.
     looks: [
       { elevation: -0.3, zenith: 0x05070f, horizon: 0x101827, sun: 0x8fa8d8, sunIntensity: 0.35, fillIntensity: 0.5 },
@@ -222,11 +218,32 @@ export const config = {
     climbRate: 1.5,
     lookSpeed: 0.003,
   },
+  quality: {
+    low: { viewRadius: 5, scatterDensity: 0.4, shadowMapSize: 0, maxPixelRatio: 0.8, detail: false },
+    medium: { viewRadius: 6, scatterDensity: 0.75, shadowMapSize: 1024, maxPixelRatio: 1, detail: true },
+    high: { viewRadius: 8, scatterDensity: 1, shadowMapSize: 2048, maxPixelRatio: 1.25, detail: true },
+  },
+  session: {
+    defaultQuality: 'medium' as const,
+    autosaveSeconds: 30,
+    dayLength: 1200, // seconds, when time is set to pass
+  },
+  minimap: {
+    size: 180, // pixels
+    range: 420, // metres from the middle to the edge
+  },
+  audio: {
+    gearTops: [35, 65, 95, 125, 150], // km/h
+    gearOverlap: 0.55,
+    idleHz: 38,
+    topHz: 135,
+    partials: [1, 1.5, 2.01],
+  },
   metrics: {
     refreshMs: 250,
     rateWindow: 5, // seconds averaged for chunks/s
     // HUD rows, in order. Rows with no data yet read n/a.
-    timings: ['worker gen', 'integration', 'collider', 'rapier step'],
+    timings: ['worker gen', 'integration', 'collider', 'rapier step', 'minimap'],
     counters: [
       'km/h',
       'draw calls',

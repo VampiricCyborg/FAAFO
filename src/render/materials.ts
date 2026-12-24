@@ -25,6 +25,17 @@ export async function loadTerrainTextures(): Promise<void> {
 
 /** Grass, rock and snow, blended by slope and altitude in the fragment shader. */
 export const terrainMaterial = new THREE.MeshStandardMaterial({ roughness: 1 });
+const defines: Record<string, string> = { DETAIL: '' };
+terrainMaterial.defines = defines;
+
+/** Bump maps and extra rock samples, off on low quality. */
+export function setTerrainDetail(on: boolean): void {
+  if (on === 'DETAIL' in defines) return;
+  if (on) defines.DETAIL = '';
+  else delete defines.DETAIL;
+  terrainMaterial.needsUpdate = true;
+}
+
 terrainMaterial.onBeforeCompile = (shader) => {
   const m = config.terrainMaterial;
   Object.assign(shader.uniforms, {
@@ -79,9 +90,11 @@ terrainMaterial.onBeforeCompile = (shader) => {
       vec3 grassFine = texture2D(grassMap, gUv).rgb;
       vec3 grassFar = texture2D(grassMap, gUv.yx * 0.137 + 0.37).rgb;
       vec3 rockTex = rockAt(rPos, axes);
+      #ifdef DETAIL
       // Far cliffs show many repeats at once: fade to a much larger scale.
       float far = smoothstep(60.0, 260.0, length(vViewPosition));
       rockTex = mix(rockTex, rockAt(rPos.zxy * 0.173 + 0.31, axes.zxy), 0.25 + 0.6 * far);
+      #endif
       float broad = grassFar.g * 2.0;
       float patches = texture2D(snowMap, vWorld.xz * 0.0021).g;
 
@@ -97,7 +110,8 @@ terrainMaterial.onBeforeCompile = (shader) => {
     )
     .replace(
       '#include <normal_fragment_maps>',
-      `vec3 gn = texture2D(grassNormal, gUv).xyz * 2.0 - 1.0;
+      `#ifdef DETAIL
+      vec3 gn = texture2D(grassNormal, gUv).xyz * 2.0 - 1.0;
       vec3 rx = texture2D(rockNormal, rPos.zy).xyz * 2.0 - 1.0;
       vec3 ry = texture2D(rockNormal, rPos.xz).xyz * 2.0 - 1.0;
       vec3 rz = texture2D(rockNormal, rPos.xy).xyz * 2.0 - 1.0;
@@ -105,7 +119,8 @@ terrainMaterial.onBeforeCompile = (shader) => {
         + vec3(ry.x, 0.0, ry.y) * axes.y
         + vec3(rz.x, rz.y, 0.0) * axes.z;
       vec3 bump = mix(vec3(gn.x, 0.0, gn.y) * 0.6, rockBump * 1.1, rockiness) * (1.0 - snowiness * 0.8);
-      normal = normalize((viewMatrix * vec4(normalize(upN + bump), 0.0)).xyz);`,
+      normal = normalize((viewMatrix * vec4(normalize(upN + bump), 0.0)).xyz);
+      #endif`,
     );
 };
 

@@ -14,19 +14,21 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   return renderer;
 }
 
+/** Keeps the canvas matched to the window. Call the result once to apply. */
 export function handleResize(
   renderer: THREE.WebGLRenderer,
   camera: THREE.PerspectiveCamera,
-): void {
+  maxPixelRatio: () => number,
+): () => void {
   const resize = (): void => {
     const width = window.innerWidth;
     const height = window.innerHeight;
     if (width === 0 || height === 0) return; // minimised
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, config.render.maxPixelRatio));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio()));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
   };
   window.addEventListener('resize', resize);
-  resize();
+  return resize;
 }

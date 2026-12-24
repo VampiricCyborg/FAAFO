@@ -52,6 +52,7 @@ export class Vehicle {
   private prevSteerAngle = 0;
   private grounded = 0;
   private forwardSpeed = 0;
+  private sliding = 0;
 
   constructor(world: RAPIER.World) {
     const v = config.vehicle;
@@ -93,6 +94,11 @@ export class Vehicle {
 
   get wheelsGrounded(): number {
     return this.grounded;
+  }
+
+  /** 0..1: how many of the tyres are sliding, for sound. */
+  get skid(): number {
+    return this.sliding;
   }
 
   /** Pushes mass and damping into Rapier. Call after editing those values. */
@@ -165,6 +171,7 @@ export class Vehicle {
 
     const reach = v.suspensionLength + v.wheelRadius;
     this.grounded = 0;
+    let sliding = 0;
     for (const wheel of this.wheels) {
       wheel.prevLength = wheel.length;
       wheel.prevSpin = wheel.spin;
@@ -247,6 +254,7 @@ export class Vehicle {
       const limit = load * v.tyreGrip * (locked && !slow ? v.handbrakeGrip : 1);
       const total = Math.hypot(forceLong, forceSide);
       if (total > limit) {
+        if (!slow) sliding += 0.25;
         const scale = limit / total;
         forceLong *= scale;
         forceSide *= scale;
@@ -269,6 +277,7 @@ export class Vehicle {
       force.copy(forward).multiplyScalar(forceLong).addScaledVector(side, forceSide);
       this.body.addForceAtPoint(force, contact, true);
     }
+    this.sliding = sliding;
   }
 
   /** Reads the result of the physics step. Call straight after world.step(). */

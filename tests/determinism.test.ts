@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
 import { hashCoords, mulberry32 } from '../src/core/rng';
+import { load, save, type SaveV1 } from '../src/save/save';
 import { initHeightfield, roadDistance, sampleHeight } from '../src/world/heightfield';
 import { generateRoads } from '../src/world/roadNetwork';
 import { buildScatter, initScatter } from '../src/world/Scatter';
@@ -146,5 +147,43 @@ describe('golden heights', () => {
   it('match the recorded snapshot', () => {
     const golden = points.slice(0, 20).map(([x, z]) => ({ x, z, height: sampleHeight(x, z) }));
     expect(golden).toMatchSnapshot();
+  });
+});
+
+describe('save', () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+  });
+  const good: SaveV1 = {
+    version: 1,
+    seed: 5,
+    car: { p: [1.5, -2, 3], q: [0, 0.6, 0, 0.8] },
+    timeOfDay: 0.4,
+    settings: { quality: 'high', volume: 0.5 },
+  };
+  const store = (value: string): void => void storage.set('faafo.save', value);
+
+  it('survives a round trip', () => {
+    save(good);
+    expect(load()).toEqual(good);
+  });
+
+  it('returns null instead of throwing on anything unusable', () => {
+    storage.clear();
+    expect(load()).toBeNull();
+    for (const bad of [
+      '{oops',
+      'null',
+      '[]',
+      JSON.stringify({ ...good, version: 2 }),
+      JSON.stringify({ ...good, car: undefined }),
+      JSON.stringify({ ...good, car: { ...good.car, p: [1, null, 3] } }),
+      JSON.stringify({ ...good, settings: { quality: 'ultra', volume: 0 } }),
+    ]) {
+      store(bad);
+      expect(load()).toBeNull();
+    }
   });
 });

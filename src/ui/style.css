@@ -1,0 +1,48 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #b9d3e8; }
+body { font: 15px/1.5 system-ui, sans-serif; color: #fff; }
+[hidden] { display: none !important; }
+
+#game { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+#speedometer, #clock, #minimap { position: fixed; bottom: 20px; }
+#speedometer { right: 28px; font-size: 18px; text-shadow: 0 1px 6px rgb(0 0 0 / 60%); }
+#speed { font-size: 56px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+#minimap { left: 20px; border-radius: 50%; background: rgb(20 28 34 / 55%); }
+#clock {
+  left: 50%; transform: translateX(-50%); display: flex; gap: 20px; padding: 6px 16px;
+  border-radius: 8px; background: rgb(20 28 34 / 55%);
+}
+#clock label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#time { width: 200px; }
+
+#menu {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 20px; background: rgb(14 22 28 / 60%);
+}
+#menu h1 { margin: 0; font-size: 72px; font-weight: 750; line-height: 1; }
+#menu p { margin: 0; }
+#title-actions, #pause-actions, #settings { display: flex; gap: 12px; align-items: center; }
+#menu button, #menu select {
+  font: inherit; padding: 9px 18px; border: 1px solid rgb(255 255 255 / 35%); border-radius: 6px;
+  color: #fff; background: rgb(255 255 255 / 10%); cursor: pointer;
+}
+#menu select option { color: #111; }
+#menu button:hover { background: rgb(255 255 255 / 22%); }
+#menu :focus-visible { outline: 2px solid #ffb347; outline-offset: 2px; }
+#title-actions button:first-child:not([hidden]), #title-actions [hidden] + button, #resume {
+  color: #1d1408; background: #ffb347 !important; border-color: #ffb347;
+}
+#menu dl { display: grid; grid-template-columns: auto auto; gap: 4px 20px; margin: 8px 0 0; }
+#menu dt { text-align: right; font-weight: 600; }
+#menu dd { margin: 0; }
+
+#metrics {
+  position: fixed; top: 8px; left: 8px; z-index: 1; margin: 0; padding: 8px 10px;
+  font: 12px/1.4 Consolas, monospace; background: rgb(0 0 0 / 65%); pointer-events: none;
+}
+#tuning {
+  position: fixed; top: 8px; right: 8px; bottom: 8px; z-index: 1; overflow-y: auto; padding: 8px 10px;
+  font: 12px/1.6 Consolas, monospace; background: rgb(0 0 0 / 75%);
+}
+#tuning label { display: flex; justify-content: space-between; gap: 12px; }
+#tuning input { width: 80px; font: inherit; }

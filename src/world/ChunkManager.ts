@@ -8,7 +8,7 @@ import { sampleHeight } from './heightfield';
 import type { RoadData } from './Roads';
 import type { Lod } from './terrainData';
 
-const { size, viewRadius, lodRings } = config.chunk;
+const { size, lodRings } = config.chunk;
 const { colliderRings } = config.physics;
 
 /** Unique for |cx|, |cz| < 2^20, i.e. 134,000 km from the origin. */
@@ -16,12 +16,14 @@ function keyOf(cx: number, cz: number): number {
   return (cx + 0x100000) * 0x200000 + (cz + 0x100000);
 }
 
-/** Offsets of every chunk in view, nearest first. */
-const ring: { dx: number; dz: number }[] = [];
-for (let dx = -viewRadius; dx <= viewRadius; dx++) {
-  for (let dz = -viewRadius; dz <= viewRadius; dz++) ring.push({ dx, dz });
+/** Offsets of every chunk within a square ring, nearest first. */
+function offsetsWithin(radius: number): { dx: number; dz: number }[] {
+  const offsets: { dx: number; dz: number }[] = [];
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dz = -radius; dz <= radius; dz++) offsets.push({ dx, dz });
+  }
+  return offsets.sort((a, b) => a.dx * a.dx + a.dz * a.dz - (b.dx * b.dx + b.dz * b.dz));
 }
-ring.sort((a, b) => a.dx * a.dx + a.dz * a.dz - (b.dx * b.dx + b.dz * b.dz));
 
 export class ChunkManager {
   private readonly worker = new Worker(new URL('../workers/terrain.worker.ts', import.meta.url), {
@@ -30,6 +32,9 @@ export class ChunkManager {
   private readonly chunks = new Map<number, Chunk>();
   private readonly inFlight = new Set<number>();
   private readonly ready: TerrainResponse[] = [];
+  private ring: { dx: number; dz: number }[] = [];
+  private viewRadius = 0;
+  private scatterDensity = 1;
   private cx = NaN;
   private cz = NaN;
   private pending = 0;
@@ -77,6 +82,13 @@ export class ChunkManager {
     return !!chunk?.collider;
   }
 
+  setQuality(viewRadius: number, scatterDensity: number): void {
+    this.viewRadius = viewRadius;
+    this.scatterDensity = scatterDensity;
+    this.ring = offsetsWithin(viewRadius);
+    this.cx = NaN; // re-evaluate every chunk on the next update
+  }
+
   update(centre: THREE.Vector3, dt: number): void {
     const cx = Math.floor(centre.x / size);
     const cz = Math.floor(centre.z / size);
@@ -85,7 +97,7 @@ export class ChunkManager {
       this.cz = cz;
       this.unloadDistant();
       for (const chunk of this.chunks.values()) {
-        chunk.setRing(this.ringOf(chunk.key.cx, chunk.key.cz));
+        chunk.setRing(this.ringOf(chunk.key.cx, chunk.key.cz), this.scatterDensity);
       }
     }
     const integrated = this.integrateReady();
@@ -107,7 +119,7 @@ export class ChunkManager {
 
   private unloadDistant(): void {
     for (const [key, chunk] of this.chunks) {
-      if (this.ringOf(chunk.key.cx, chunk.key.cz) <= viewRadius + 1) continue;
+      if (this.ringOf(chunk.key.cx, chunk.key.cz) <= this.viewRadius + 1) continue;
       this.release(chunk);
       this.chunks.delete(key);
     }
@@ -125,12 +137,12 @@ export class ChunkManager {
       // The camera may have moved on while the worker was busy.
       const old = this.chunks.get(key);
       const ringIndex = this.ringOf(cx, cz);
-      if (ringIndex > viewRadius || lod !== this.wantedLod(ringIndex, old)) continue;
+      if (ringIndex > this.viewRadius || lod !== this.wantedLod(ringIndex, old)) continue;
 
       const start = performance.now();
       const chunk = new Chunk(cx, cz, lod);
       chunk.build(next.data);
-      chunk.setRing(ringIndex);
+      chunk.setRing(ringIndex, this.scatterDensity);
       this.scene.add(chunk.mesh!);
       if (old) this.release(old);
       this.chunks.set(key, chunk);
@@ -153,7 +165,7 @@ export class ChunkManager {
       chunk.removeCollider(this.world);
       this.colliders--;
     }
-    for (const { dx, dz } of ring) {
+    for (const { dx, dz } of this.ring) {
       if (Math.max(Math.abs(dx), Math.abs(dz)) > colliderRings) continue;
       const chunk = this.chunks.get(keyOf(this.cx + dx, this.cz + dz));
       if (!chunk || chunk.collider) continue;
@@ -168,7 +180,7 @@ export class ChunkManager {
 
   private requestMissing(): void {
     this.pending = 0;
-    for (const { dx, dz } of ring) {
+    for (const { dx, dz } of this.ring) {
       const cx = this.cx + dx;
       const cz = this.cz + dz;
       const key = keyOf(cx, cz);
