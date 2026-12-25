@@ -1,5 +1,6 @@
 import { config } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
+import { CITY_HALF, cityWeight } from './cityLayout';
 import { bankDistance, baseHeight, riverDistance, riverLines, riverSurface } from './heightfield';
 import { findSpans, type RoadData } from './Roads';
 
@@ -63,11 +64,11 @@ export function generateRoads(seed: number): RoadData {
   const onLoop = new Uint8Array(N * N);
   for (const p of loopLine) onLoop[grid(p.z) * N + grid(p.x)] = 1;
   const first = findPath(heights, taken, hub, (i, j) => onLoop[j * N + i] === 1, null);
-  const finish = (): RoadData => ({
-    polylines,
-    spans: findSpans(polylines, baseHeight, bankDistance),
-    rivers,
-  });
+  const finish = (): RoadData => {
+    const highway = cityRoad(heights, taken, onLoop, loopLine, loopHeights);
+    if (highway) polylines.push(highway);
+    return { polylines, spans: findSpans(polylines, baseHeight, bankDistance), rivers };
+  };
   if (first.length < 3) return finish();
   const away = Math.atan2(first.at(-1)!.z - hub.z, first.at(-1)!.x - hub.x);
   const second = findPath(
@@ -97,6 +98,29 @@ export function generateRoads(seed: number): RoadData {
   return finish();
 }
 
+/** From the end of one of the city's streets to the loop, whichever gate is closest to it. */
+function cityRoad(
+  heights: Float32Array, taken: Uint8Array, onLoop: Uint8Array, loopLine: Point[], loopHeights: number[],
+): Float32Array | null {
+  const { x, z } = config.city;
+  let best: Point[] = [];
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const gate = { x: x + dx * CITY_HALF, z: z + dz * CITY_HALF };
+    // Straight out through the gate first.
+    const outside = { x: gate.x + dx * 60, z: gate.z + dz * 60 };
+    const path = findPath(heights, taken, outside, (i, j) => onLoop[j * N + i] === 1, null);
+    if (path.length > 2 && (best.length === 0 || path.length < best.length)) best = [gate, ...path];
+  }
+  if (best.length === 0) return null;
+  const end = nearestIndex(loopLine, best.at(-1)!);
+  const line = shape([...best.slice(0, -1), loopLine[end]!], false);
+  // Level with the street until it is well clear of the gate.
+  const street = baseHeight(best[0]!.x, best[0]!.z);
+  const level = 4;
+  const rise = profile(line.slice(level), false, street, loopHeights[end]);
+  return pack(line, [...new Array<number>(level).fill(street), ...rise], false);
+}
+
 function nearestIndex(line: Point[], to: Point): number {
   let index = 0;
   let best = Infinity;
@@ -116,7 +140,7 @@ function gentlest(x: number, z: number): Point {
     for (let dz = -r.nodeSearch; dz <= r.nodeSearch; dz += 20) {
       const px = x + dx;
       const pz = z + dz;
-      if (riverDistance(px, pz) < r.riverClearance) continue;
+      if (riverDistance(px, pz) < r.riverClearance || cityWeight(px, pz) > 0) continue;
       const h = baseHeight(px, pz);
       const cost =
         Math.abs(baseHeight(px + e, pz) - h) +
@@ -183,6 +207,7 @@ function findPath(
       }
       // Cross rivers squarely; never follow their beds, however flat.
       if (riverDistance(world(ni), world(nj)) < r.riverClearance) step *= r.riverPenalty;
+      if (cityWeight(world(ni), world(nj)) > 0.5) step *= config.city.roadPenalty;
       const total = cost[node]! + step;
       if (total >= cost[next]!) continue;
       cost[next] = total;

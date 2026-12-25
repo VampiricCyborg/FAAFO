@@ -1,5 +1,6 @@
 import { config } from '../config';
 import { initHeightfield, riverDistance, sampledBiome, sampleHeight } from '../world/heightfield';
+import { CITY_HALF, cityWeight, onStreet } from '../world/cityLayout';
 import { riverShape, waterDepth } from '../world/Rivers';
 import type { RoadData } from '../world/Roads';
 import { forestCover, initScatter } from '../world/Scatter';
@@ -69,6 +70,13 @@ function drawTile({ level, tx, tz }: MapRequest): ImageData {
       const wet =
         waterDepth(desert) > 0 &&
         riverDistance(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step) < Math.max(riverShape(desert).bed * 2, step * 0.8);
+      const [wx, wz] = [x0 + (i - 0.5) * step, z0 + (j - 0.5) * step];
+      let town: readonly number[] | null = null;
+      if (cityWeight(wx, wz) === 1) {
+        const { x, z } = config.city;
+        const middle = Math.max(Math.abs(wx - x), Math.abs(wz - z)) < CITY_HALF / 4;
+        town = onStreet(wx, wz) ? m.street : middle ? m.tower : m.cityBlock;
+      }
       // Light from the north-west, as on printed maps.
       const light = (1 + (dx + dz) * 0.7) / Math.sqrt(1 + steep * steep);
       const shade = 0.35 + 0.65 * Math.max(0, Math.min(1.5, light));
@@ -78,7 +86,7 @@ function drawTile({ level, tx, tz }: MapRequest): ImageData {
         v += (m.forest[c]! - v) * trees * 0.75;
         v += (m.rock[c]! + (m.redRock[c]! - m.rock[c]!) * desert - v) * rock;
         v += (m.snow[c]! - v) * snow;
-        data[o + c] = wet ? m.water[c]! : v * shade;
+        data[o + c] = town ? town[c]! : wet ? m.water[c]! : v * shade;
       }
       data[o + 3] = 255;
     }

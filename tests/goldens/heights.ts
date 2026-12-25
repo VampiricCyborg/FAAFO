@@ -23,7 +23,9 @@ export function goldenHeights(): GoldenHeight[] {
     const i = Math.floor(line.length / 6) * 3;
     return [[line[i]!, line[i + 2]!], [line[i]! + 8, line[i + 2]!]] as const;
   });
-  return [...points.slice(0, 20), ...onRivers].map(([x, z]) => ({ x, z, height: sampleHeight(x, z) }));
+  const { x, z } = config.city;
+  const city = [[x, z], [x + 440, z], [x, z - 460]] as const; // its floor, and the slope down to the land
+  return [...points.slice(0, 20), ...onRivers, ...city].map(([x, z]) => ({ x, z, height: sampleHeight(x, z) }));
 }
 
 /** Relative to the project folder. */

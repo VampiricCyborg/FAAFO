@@ -19,6 +19,8 @@ import { WorldMap } from './ui/worldMap';
 import { Vehicle } from './vehicle/Vehicle';
 import { VehicleInput } from './vehicle/VehicleInput';
 import { ChunkManager } from './world/ChunkManager';
+import { City } from './world/City';
+import { cityWeight, nearestStreetPoint } from './world/cityLayout';
 import { biomeWeight, floorUnder, inTunnel, initHeightfield } from './world/heightfield';
 import { RoadStructures } from './world/roadStructures';
 import { RiverWater } from './world/riverMesh';
@@ -37,6 +39,7 @@ export class Game {
   readonly weather: Weather;
   private readonly rivers: RiverWater;
   private readonly structures: RoadStructures;
+  private readonly city: City;
 
   private readonly input = new Input();
   private readonly vehicleInput = new VehicleInput();
@@ -67,6 +70,8 @@ export class Game {
   private volume = 0;
   private timeOfDay = config.sky.startTime;
   private biome = 0; // what the sky shows: 0 mountains, 1 desert
+  private smog = 0; // and how much of the city's air
+  private inCity = false;
   private playing = false; // false on the title screen and while paused
   private started = false; // nothing worth saving before the first drive
   private sinceSave = 0;
@@ -97,6 +102,7 @@ export class Game {
     this.scene.add(createRoadMeshes(this.roads));
     this.structures = new RoadStructures(this.scene, this.roads);
     this.rivers = new RiverWater(this.scene, this.roads.rivers);
+    this.city = new City(this.scene, this.world, seed);
     this.vehicle = new Vehicle(this.world);
     this.scene.add(this.vehicle.visual);
     this.spawn();
@@ -230,9 +236,17 @@ export class Game {
     groundWeather.snowCover.value = weather.snowCover;
     // Follows the camera, but slowly, so a fast crossing or a jump on the map does not snap.
     const desert = biomeWeight(this.camera.position.x, this.camera.position.z);
-    this.biome += (desert - this.biome) * (1 - Math.exp(-delta / config.world.biomeSeconds));
+    const town = cityWeight(this.camera.position.x, this.camera.position.z);
+    const follow = 1 - Math.exp(-delta / config.world.biomeSeconds);
+    this.biome += (desert - this.biome) * follow;
+    this.smog += (town - this.smog) * follow;
     if (Math.abs(desert - this.biome) < 0.001) this.biome = desert;
-    this.sky.setBiome(this.biome);
+    if (Math.abs(town - this.smog) < 0.001) this.smog = town;
+    this.sky.setPlace(this.biome, this.smog);
+    this.city.update(this.camera.position, this.sky.night, running ? delta : 0);
+    const inCity = cityWeight(position.x, position.z) === 1;
+    if (inCity && !this.inCity && running) this.hud.showNotice(`${config.city.name} · you are now company property`);
+    this.inCity = inCity;
     this.sky.setWeather(weather.wetness, weather.snowCover);
     this.sky.follow(position);
     this.vehicle.syncVisuals(this.accumulator / fixedDt);
@@ -371,7 +385,10 @@ export class Game {
    * the road, whichever way is closer to (facingX, facingZ).
    */
   private respawn(wx: number, wz: number, facingX = 0, facingZ = 0): void {
-    const { x, y, z, alongX, alongZ } = nearestRoadPoint(this.roads, wx, wz);
+    const { x, y, z, alongX, alongZ } =
+      cityWeight(wx, wz) === 1
+        ? { y: Infinity, ...nearestStreetPoint(wx, wz) }
+        : nearestRoadPoint(this.roads, wx, wz);
     const way = facingX * alongX + facingZ * alongZ < 0 ? -1 : 1;
     scratch.set(x, floorUnder(x, y, z) + config.vehicle.spawnHeight, z);
     this.vehicle.resetTo(scratch, Math.atan2(alongX * way, alongZ * way));
@@ -396,6 +413,7 @@ export class Game {
   private travelTo(x: number, z: number): void {
     scratch.set(0, 0, 1).applyQuaternion(this.vehicle.rotation);
     const heading = Math.atan2(scratch.x, scratch.z);
+    if (cityWeight(x, z) === 1) ({ x, z } = nearestStreetPoint(x, z)); // not inside a building
     scratch.set(x, floorUnder(x, Infinity, z) + config.vehicle.spawnHeight, z); // on a bridge, not under it
     this.vehicle.resetTo(scratch, heading);
     if (this.flying) this.toggleFlying();

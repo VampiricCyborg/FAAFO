@@ -2,6 +2,7 @@ import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
 import { config, DESERT_CONFIG, MOUNTAIN_CONFIG, type BiomeShape } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
 import { generateRivers, Rivers, riverShape } from './Rivers';
+import { CITY_HALF, cityWeight } from './cityLayout';
 import { Roads, type RoadData } from './Roads';
 
 // The single source of truth for terrain height. World coordinates only.
@@ -72,6 +73,7 @@ let canyons: NoiseFunction2D;
 let canyonWarpX: NoiseFunction2D;
 let canyonWarpZ: NoiseFunction2D;
 let biomes: NoiseFunction2D;
+let cityFloor = 0;
 let roads: Roads | null = null;
 let rivers: Rivers;
 let riversSeed = NaN;
@@ -94,6 +96,7 @@ export function initHeightfield(seed: number, roadData?: RoadData): void {
   // The same every time for a seed, so only made once per realm.
   if (roadData) rivers = new Rivers(roadData.rivers, biomeWeight);
   else if (riversSeed !== seed) rivers = new Rivers(generateRivers(seed, landHeight, biomeWeight), biomeWeight);
+  cityFloor = levelCity();
   riversSeed = seed;
   // Needs the noise above, to know where roads cross canyons.
   roads = roadData ? new Roads(roadData, canyonAt) : null;
@@ -248,8 +251,24 @@ function landHeight(wx: number, wz: number): number {
 
 /** Terrain before road flattening. Only road generation may call this. */
 export function baseHeight(wx: number, wz: number): number {
+  const natural = naturalHeight(wx, wz);
+  const city = cityWeight(wx, wz);
+  return city === 0 ? natural : natural + (cityFloor - natural) * city;
+}
+
+function naturalHeight(wx: number, wz: number): number {
   const height = landHeight(wx, wz);
   return rivers.carve(wx, wz, height, sampledWeight);
+}
+
+/** The city stands at the average height of the land it replaced. */
+function levelCity(): number {
+  const { x, z, blocks, pitch } = config.city;
+  let sum = 0;
+  for (let j = -4; j <= 4; j++) {
+    for (let i = -4; i <= 4; i++) sum += naturalHeight(x + (i * blocks * pitch) / 8, z + (j * blocks * pitch) / 8);
+  }
+  return sum / 81;
 }
 
 /** River bed lines: x, bed height, z triples, source first. */
@@ -264,12 +283,20 @@ export function riverDistance(wx: number, wz: number): number {
 
 export function sampleHeight(wx: number, wz: number): number {
   const height = baseHeight(wx, wz);
-  return roads ? roads.flatten(wx, wz, height) : height;
+  return roads ? levelStreets(wx, wz, roads.flatten(wx, wz, height)) : height;
+}
+
+/** The road climbing away from the city must not tilt the streets beside its gate. */
+function levelStreets(wx: number, wz: number, height: number): number {
+  const { x, z, margin } = config.city;
+  const outside = Math.max(Math.abs(wx - x), Math.abs(wz - z)) - CITY_HALF;
+  if (outside >= margin) return height;
+  return cityFloor + (height - cityFloor) * smoothstep(2, margin, outside);
 }
 
 /** Height of the road surface. Equal to sampleHeight on a road, except on bridges and in tunnels. */
 export function roadHeight(wx: number, wz: number): number {
-  return roads!.height(wx, wz);
+  return levelStreets(wx, wz, roads!.height(wx, wz));
 }
 
 /** Height of the tunnel floor, or NaN outside every tunnel. */

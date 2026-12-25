@@ -5,6 +5,7 @@ import { load, save, terrainChanged, type SaveV1, type SaveV2 } from '../src/sav
 import {
   baseHeight, biomeWeight, blendShapes, boreFloor, inRiverBed, initHeightfield, riverLines, riverSurface, roadDistance, roadHeight, sampleHeight,
 } from '../src/world/heightfield';
+import { CITY_HALF, onStreet, planCity } from '../src/world/cityLayout';
 import { generateRoads } from '../src/world/roadNetwork';
 import { atConfluence, bankPoints, generateRivers } from '../src/world/Rivers';
 import { nearestRoadPoint, type RoadData } from '../src/world/Roads';
@@ -50,6 +51,37 @@ describe('biomes', () => {
       expect(out[key]).toBeCloseTo(a[key] * 0.75 + b[key] * 0.25, 9);
       if (key.endsWith('Wavelength')) expect(b[key]).toBe(a[key]);
     }
+  });
+});
+
+describe('city', () => {
+  const c = config.city;
+
+  it('is the same every time, with nothing solid on its streets', () => {
+    const plan = planCity(config.world.seed);
+    expect(planCity(config.world.seed)).toEqual(plan);
+    expect(plan.solids.length).toBeGreaterThan(200);
+    for (const s of plan.solids) {
+      for (const [i, j] of [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0]] as const) {
+        expect(onStreet(s.x + (i * s.width) / 2, s.z + (j * s.depth) / 2)).toBe(false);
+      }
+    }
+  });
+
+  it('stands on level ground, joined to the loop by a road', () => {
+    const roads = generateRoads(config.world.seed);
+    initHeightfield(config.world.seed, roads);
+    const floor = sampleHeight(c.x, c.z);
+    for (let x = -CITY_HALF; x <= CITY_HALF; x += 24) {
+      for (let z = -CITY_HALF; z <= CITY_HALF; z += 24) expect(sampleHeight(c.x + x, c.z + z)).toBeCloseTo(floor, 3);
+    }
+    const highway = roads.polylines.at(-1)!;
+    const gate = Math.max(Math.abs(highway[0]! - c.x), Math.abs(highway[2]! - c.z));
+    expect(gate).toBeCloseTo(CITY_HALF, 3);
+    const end = nearestRoadPoint(
+      { ...roads, polylines: [roads.polylines[0]!] }, highway.at(-3)!, highway.at(-1)!,
+    );
+    expect(Math.hypot(end.x - highway.at(-3)!, end.z - highway.at(-1)!)).toBeLessThan(1);
   });
 });
 

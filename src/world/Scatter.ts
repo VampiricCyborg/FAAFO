@@ -1,6 +1,7 @@
 import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
 import { config, DESERT_CONFIG, MOUNTAIN_CONFIG } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
+import { cityWeight } from './cityLayout';
 import { biomeWeight, inRiverBed, roadDistance, sampleHeight, slopeAt } from './heightfield';
 
 // Decides where trees and rocks stand. Runs in the terrain worker.
@@ -61,7 +62,7 @@ export function buildScatter(seed: number, cx: number, cz: number): ScatterData 
         if (desert !== inDesert) continue;
       }
       if (roadDistance(wx, wz) < config.roads.halfWidth + asset.roadGap) continue;
-      if (inRiverBed(wx, wz)) continue;
+      if (inRiverBed(wx, wz) || cityWeight(wx, wz) === 1) continue;
       const y = sampleHeight(wx, wz);
       if (y > asset.maxAltitude) continue;
       if (slopeAt(wx, wz) > asset.maxSlope) continue;

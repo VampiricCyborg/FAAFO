@@ -26,6 +26,9 @@ const tints = [mountain, desert].map((biome) => ({
   sun: new THREE.Color(biome.sunTint),
 }));
 const tint = new THREE.Color();
+const smog = new THREE.Color(config.city.smog);
+const haze = new THREE.Color(config.city.haze);
+const white = new THREE.Color(0xffffff);
 
 const lightRight = new THREE.Vector3();
 const lightUp = new THREE.Vector3();
@@ -39,6 +42,7 @@ export class Sky {
   private clearDensity = 0.002;
   private time = config.sky.startTime;
   private biome = 0; // 0 mountains, 1 desert
+  private city = 0; // 0 in the country, 1 in the city
   private readonly direction = new THREE.Vector3(); // towards the sun
   private readonly lightDirection = new THREE.Vector3(); // never below the horizon
   private readonly dome: THREE.Mesh;
@@ -113,12 +117,18 @@ export class Sky {
   /** Bad weather thickens the fog. Both are 0..1. */
   setWeather(wetness: number, snowCover: number): void {
     const { wetFog, snowFog } = config.weather;
-    const haze = mountain.fogDensity + (desert.fogDensity - mountain.fogDensity) * this.biome;
-    this.fog.density = this.clearDensity * haze * (1 + wetness * wetFog + snowCover * snowFog);
+    const dust = mountain.fogDensity + (desert.fogDensity - mountain.fogDensity) * this.biome;
+    const smoke = 1 + (config.city.fogDensity - 1) * this.city;
+    this.fog.density = this.clearDensity * dust * smoke * (1 + wetness * wetFog + snowCover * snowFog);
   }
 
   get horizon(): THREE.Color {
     return this.fog.color;
+  }
+
+  /** 0 by day, 1 at night. */
+  get night(): number {
+    return this.uniforms.night.value;
   }
 
   /** Zero turns shadows off. */
@@ -130,10 +140,11 @@ export class Sky {
     this.sun.shadow.map = null;
   }
 
-  /** Colours for the land the camera is over: 0 mountains, 1 desert. */
-  setBiome(weight: number): void {
-    if (weight === this.biome) return;
-    this.biome = weight;
+  /** Colours for the land the camera is over: 0 mountains, 1 desert, and how much of it is city. */
+  setPlace(biome: number, city: number): void {
+    if (biome === this.biome && city === this.city) return;
+    this.biome = biome;
+    this.city = city;
     this.setTime(this.time);
   }
 
@@ -164,12 +175,20 @@ export class Sky {
     this.uniforms.horizon.value.multiply(tint.lerpColors(from.fog, to.fog, this.biome));
     this.sun.color.multiply(tint.lerpColors(from.sun, to.sun, this.biome));
     this.sun.intensity = a.sunIntensity + (b.sunIntensity - a.sunIntensity) * t;
+    // The city's smog dims the day, and its lights colour the night.
+    const night = 1 - THREE.MathUtils.smoothstep(elevation, -0.1, 0.12);
+    tint.lerpColors(white, smog, this.city * (1 - night));
+    this.uniforms.zenith.value.multiply(tint).lerp(haze, this.city * night * 0.45);
+    this.uniforms.horizon.value.multiply(tint).lerp(haze, this.city * night * 0.8);
+    this.sun.intensity *= 1 + (config.city.sunShare - 1) * this.city;
     this.uniforms.glow.value.copy(this.sun.color).multiplyScalar(THREE.MathUtils.smoothstep(elevation, -0.14, -0.02));
     this.uniforms.night.value = 1 - THREE.MathUtils.smoothstep(elevation, -0.25, -0.02);
     this.fog.color.copy(this.uniforms.horizon.value);
     this.fill.color.copy(this.uniforms.zenith.value).lerp(this.uniforms.horizon.value, 0.5);
     this.fill.groundColor.copy(this.uniforms.horizon.value).multiplyScalar(0.45);
     this.fill.intensity = a.fillIntensity + (b.fillIntensity - a.fillIntensity) * t;
+    this.fill.intensity *= 1 + this.city * (config.city.dayFill + (config.city.nightFill - config.city.dayFill) * night);
+    this.fill.color.lerp(white, this.city * 0.35);
   }
 
   /** Keeps the shadow box on the player, moving in whole texels to stop shimmer. */

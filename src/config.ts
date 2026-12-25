@@ -4,7 +4,7 @@
  * put the car back on a road, and the golden heights are recorded per version
  * (`npm run goldens:write`).
  */
-export const TERRAIN_VERSION: number = 5;
+export const TERRAIN_VERSION: number = 6;
 
 // Every tunable constant lives here.
 export interface ScatterAsset {
@@ -216,6 +216,43 @@ export const config = {
     sprayDistance: 220,
     lipStart: 0.32, // where between two points a waterfall's face stands
     lipEnd: 0.68,
+  },
+  // Kessler Null: a company town with no country around it.
+  city: {
+    name: 'KESSLER NULL',
+    x: 960,
+    z: 1200,
+    blocks: 8, // per side
+    pitch: 90, // metres from street to street
+    streetHalf: 8,
+    walk: 4,
+    margin: 14, // level ground outside the last street
+    falloff: 110, // over which the land returns to its natural height
+    lift: 0.02,
+    roadPenalty: 40, // keeps the country roads out
+    marketShare: 0.22, // of the blocks at the edge
+    flyers: 70,
+    glowPixels: 1024,
+    fogShare: 0.6, // of the fog, for the skyline
+    viewDistance: 1100,
+    dayNeon: 0.5,
+    haze: 0x3b1d4a, // what the lights make of the sky at night
+    smog: 0xb9a596, // multiplies the sky by day
+    sunShare: 0.75,
+    dayFill: 0.8, // extra light from all sides between the walls
+    nightFill: 0.25,
+    fogDensity: 1.35,
+    corporateColours: [0x74849c, 0x5f6a80, 0x857e92, 0x6a858f],
+    houseColours: [0xa39a8f, 0x8a969e, 0xa98a7e, 0x84848f],
+    slumColours: [0xb26a4e, 0x6b8d96, 0x9a8f6c, 0x7e7e84, 0xb89658, 0x6a7f63],
+    neon: [0xff2a8a, 0x18d8ff, 0xffd21a, 0xff5a1f, 0x8a4bff, 0x38ff9a],
+    corporateSigns: 5, // the first ones are companies
+    marketSign: 5,
+    signs: [
+      'OKORO HEAVY', 'VANTABLOC', 'HALCYON BIO', 'MERIDIAN DEBT', 'SABLE & VOSS',
+      'NIGHT MARKET', 'RIPPERDOC', 'CHROME · CASH ONLY', 'NOODLES 24H', 'DATA BOUGHT',
+      'SPARE LIMBS', 'COFFIN HOTEL', 'NO QUESTIONS', 'GHOST BAR', 'SYNTH-SKIN SALE', 'YOU ARE LEASED',
+    ],
   },
   roads: {
     riverClearance: 27, // metres from a river where building costs extra
@@ -519,6 +556,9 @@ export const config = {
     sandLow: [222, 184, 124],
     sandHigh: [206, 150, 96],
     redRock: [168, 98, 66],
+    street: [84, 88, 104],
+    cityBlock: [44, 40, 58],
+    tower: [150, 70, 190],
     water: [62, 118, 150],
   },
   audio: {
