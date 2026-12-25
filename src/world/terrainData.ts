@@ -1,5 +1,5 @@
 import { config } from '../config';
-import { boreFloor, sampleHeight } from './heightfield';
+import { boreFloor, sampledBiome, sampleHeight } from './heightfield';
 import type { ScatterData } from './Scatter';
 
 export type Lod = 0 | 1;
@@ -11,6 +11,7 @@ export type Lod = 0 | 1;
 export interface TerrainData {
   positions: Float32Array<ArrayBuffer>;
   normals: Float32Array<ArrayBuffer>;
+  biome: Float32Array<ArrayBuffer>; // 0 mountains, 1 desert, per vertex
   minY: number;
   maxY: number;
   scatter: ScatterData;
@@ -86,6 +87,7 @@ export function buildTerrainData(cx: number, cz: number, lod: Lod): TerrainData 
   const vertices = row * row + row * 4;
   const positions = new Float32Array(vertices * 3);
   const normals = new Float32Array(vertices * 3);
+  const biome = new Float32Array(vertices);
   let minY = Infinity;
   let maxY = -Infinity;
 
@@ -101,6 +103,7 @@ export function buildTerrainData(cx: number, cz: number, lod: Lod): TerrainData 
           cx * size + (i - 1) * step,
           cz * size + (j - 1) * step,
         );
+        if (i > 0 && j > 0 && i <= row && j <= row) biome[(j - 1) * row + i - 1] = sampledBiome();
       }
     }
   }
@@ -112,6 +115,7 @@ export function buildTerrainData(cx: number, cz: number, lod: Lod): TerrainData 
       const wz = cz * size + j * step;
       const p = (j + 1) * padded + i + 1;
       const y = reuse ? heights[p]! : sampleHeight(wx, wz);
+      if (!reuse) biome[j * row + i] = sampledBiome();
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
       positions[o] = i * step;
@@ -139,11 +143,13 @@ export function buildTerrainData(cx: number, cz: number, lod: Lod): TerrainData 
       normals[o + c] = normals[v + c]!;
     }
     positions[o + 1]! -= skirtDepth;
+    biome[row * row + k] = biome[v / 3]!;
   }
   const holes = lod === 0 ? cutTunnels(positions, cx * size, cz * size, segments) : null;
   return {
     positions,
     normals,
+    biome,
     minY: minY - skirtDepth,
     maxY,
     scatter: [],

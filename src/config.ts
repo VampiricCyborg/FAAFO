@@ -4,9 +4,144 @@
  * put the car back on a road, and the golden heights are recorded per version
  * (`npm run goldens:write`).
  */
-export const TERRAIN_VERSION: number = 4;
+export const TERRAIN_VERSION: number = 5;
 
 // Every tunable constant lives here.
+export interface ScatterAsset {
+  model: string; // a file, or one of the shapes made in scatterAssets.ts
+  colour?: number; // instead of the palette
+  attempts: number;
+  clumped: boolean;
+  scaleMin: number;
+  scaleMax: number;
+  maxSlope: number;
+  maxAltitude: number;
+  roadGap: number;
+  sink: number;
+  solid: number;
+}
+
+// Noise is sampled at position times frequency. Far from the origin even a slight
+// change of frequency from place to place would smear it, so wavelengths cannot be
+// blended and every biome must share them.
+const wavelengths = {
+  warpWavelength: 900,
+  rangeWavelength: 2600,
+  ridgeWavelength: 1200,
+  hillWavelength: 260,
+  canyonWavelength: 1500,
+  canyonWarpWavelength: 420,
+};
+
+const mountainShape = {
+  ...wavelengths,
+  warpAmplitude: 90,
+  rangeLow: -0.55,
+  rangeHigh: 0.45,
+  foothill: 0.22, // share of mountain height left in the valleys
+  mountainHeight: 260,
+  ridgeOctaves: 5, // may be a fraction between biomes: the last octave is then faint
+  ridgeGain: 0.36,
+  ridgeDetailGain: 1.6,
+  plateauHeight: 95,
+  plateauBand: 30,
+  plateauStrength: 0.6,
+  hillOctaves: 3,
+  hillGain: 0.4,
+  hillHeight: 5,
+  // Cliffs: steep ground is cut into flat benches with near-vertical faces between.
+  cliffSlopeThreshold: 0.62, // radians, where terraces start to appear
+  cliffSlopeBand: 0.25, // and how much steeper they are complete
+  cliffSlopeStep: 10, // metres over which steepness is judged
+  terraceHeight: 22,
+  terraceFace: 0.3, // share of each step taken by its face; never 0, which would be vertical
+  terraceWander: 9, // metres the levels rise and fall, so benches are not ruled lines
+  terraceStrength: 0.85,
+  // Canyons: long winding channels through the lower country.
+  canyonWarp: 70,
+  canyonDepth: 42,
+  canyonFloorShare: 0.75, // of the broad land height, before the depth is taken off
+  canyonFloorHalf: 24, // metres from the centre line to the foot of the wall
+  canyonWall: 30, // metres over which the wall rises
+  canyonMinGradient: 0.35, // keeps junctions, where the mask is level, from spreading
+  canyonRangeLow: 0.25, // canyons fade out as the mountains rise
+  canyonRangeHigh: 0.7,
+  // Rivers
+  riverDensity: 1, // share of possible sources that are used
+  riverBedWidth: 9,
+  riverBankWidth: 9,
+  riverCut: 3.4, // bed below the natural ground
+};
+
+/** Everything that shapes land. All numbers, so any two can be blended. */
+export type BiomeShape = typeof mountainShape;
+
+export interface BiomeConfig {
+  shape: BiomeShape;
+  /** One asset of each group per chunk: indices into config.scatter.assets. */
+  scatter: number[][];
+  // Colours multiply those of the time of day.
+  fogTint: number;
+  skyTint: number;
+  sunTint: number;
+  fogDensity: number;
+}
+
+// All lengths in metres. Changing any shape moves the golden heights.
+export const MOUNTAIN_CONFIG: BiomeConfig = {
+  shape: mountainShape,
+  scatter: [[0], [1, 2], [3, 4, 5]],
+  fogTint: 0xffffff,
+  skyTint: 0xffffff,
+  sunTint: 0xffffff,
+  fogDensity: 1,
+};
+
+/** Rolling sand between broad mesas, with wide dry washes. */
+export const DESERT_CONFIG: BiomeConfig = {
+  shape: {
+    ...wavelengths,
+    warpAmplitude: 130,
+    rangeLow: -0.3,
+    rangeHigh: 0.6,
+    foothill: 0.13,
+    mountainHeight: 190,
+    ridgeOctaves: 3,
+    ridgeGain: 0.26,
+    ridgeDetailGain: 1.3,
+    plateauHeight: 78,
+    plateauBand: 42,
+    plateauStrength: 0.85,
+    hillOctaves: 2,
+    hillGain: 0.22,
+    hillHeight: 8,
+    cliffSlopeThreshold: 0.36,
+    cliffSlopeBand: 0.2,
+    cliffSlopeStep: 10,
+    terraceHeight: 28,
+    terraceFace: 0.34,
+    terraceWander: 6,
+    terraceStrength: 0.92,
+    canyonWarp: 70,
+    canyonDepth: 32,
+    canyonFloorShare: 0.75,
+    canyonFloorHalf: 34,
+    canyonWall: 24,
+    canyonMinGradient: 0.35,
+    canyonRangeLow: 0.2,
+    canyonRangeHigh: 0.6,
+    riverDensity: 0.45,
+    riverBedWidth: 15,
+    riverBankWidth: 13,
+    riverCut: 2.2,
+  },
+  scatter: [[6], [7, 8], [9, 10]],
+  fogTint: 0xffe6c4,
+  skyTint: 0xfff2e2,
+  sunTint: 0xffecd2,
+  fogDensity: 1.12,
+};
+
 export const config = {
   loop: {
     fixedDt: 1 / 60,
@@ -22,6 +157,12 @@ export const config = {
   },
   world: {
     seed: 20261224,
+    biomeWavelength: 5200,
+    biomeWarp: 140, // metres the border wanders
+    biomeBlendWidth: 400, // metres from pure mountains to pure desert; narrower shows as a seam
+    biomeShiftX: 800, // moves the border, so the loop road runs through both
+    biomeShiftZ: 5200,
+    biomeSeconds: 2.5, // for the sky and fog to follow the ground
   },
   chunk: {
     size: 128,
@@ -33,46 +174,8 @@ export const config = {
     maxInFlight: 4, // requests queued in the worker
     integrationsPerFrame: 1,
   },
-  // All lengths in metres. Changing any of these moves the golden heights.
   terrain: {
-    warpWavelength: 900,
-    warpAmplitude: 90,
-    rangeWavelength: 2600,
-    rangeLow: -0.55,
-    rangeHigh: 0.45,
-    foothill: 0.22, // share of mountain height left in the valleys
-    mountainHeight: 260,
-    ridgeWavelength: 1200,
-    ridgeOctaves: 5,
-    ridgeGain: 0.36,
-    ridgeDetailGain: 1.6,
-    plateauHeight: 95,
-    plateauBand: 30,
-    plateauStrength: 0.6,
-    hillWavelength: 260,
-    hillOctaves: 3,
-    hillGain: 0.4,
-    hillHeight: 5,
     slopeEpsilon: 1,
-    // Cliffs: steep ground is cut into flat benches with near-vertical faces between.
-    cliffSlopeThreshold: 0.62, // radians, where terraces start to appear
-    cliffSlopeBand: 0.25, // and how much steeper they are complete
-    cliffSlopeStep: 10, // metres over which steepness is judged
-    terraceHeight: 22,
-    terraceFace: 0.3, // share of each step taken by its face; never 0, which would be vertical
-    terraceWander: 9, // metres the levels rise and fall, so benches are not ruled lines
-    terraceStrength: 0.85,
-    // Canyons: long winding channels through the lower country.
-    canyonWavelength: 1500,
-    canyonWarpWavelength: 420,
-    canyonWarp: 70,
-    canyonDepth: 42,
-    canyonFloorShare: 0.75, // of the broad land height, before the depth is taken off
-    canyonFloorHalf: 24, // metres from the centre line to the foot of the wall
-    canyonWall: 30, // metres over which the wall rises
-    canyonMinGradient: 0.35, // keeps junctions, where the mask is level, from spreading
-    canyonRangeLow: 0.25, // canyons fade out as the mountains rise
-    canyonRangeHigh: 0.7,
     maxRoadGradient: 0.18,
   },
   rivers: {
@@ -92,9 +195,6 @@ export const config = {
     mergeRadius: 45,
     smoothPasses: 3,
     pointSpacing: 8,
-    bedWidth: 9,
-    bankWidth: 9,
-    cut: 3.4, // bed below the natural ground
     depth: 1.1, // water above the bed
     freeboard: 0.4, // banks above the water
     leveeWidth: 14,
@@ -183,6 +283,11 @@ export const config = {
     dryTint: 0xf2e08a,
     rockTint: 0xc9bfb4,
     snowTint: 0xf4f8ff,
+    sandTint: 0xe0b074,
+    sandDarkTint: 0xc78a55,
+    redRockTint: 0xd98a5c,
+    desertSnowLine: 130, // metres higher than in the mountains
+    rippleLength: 1.1, // metres between ripples in the sand
     snowLow: 150, // altitude where snow starts, and where it covers everything
     snowHigh: 185,
     rockSlopeLow: 0.5, // radians: grass below, rock above
@@ -195,7 +300,6 @@ export const config = {
     shadowRings: 1,
     forestWavelength: 420,
     treelineBand: 60,
-    groups: [[0], [1, 2], [3, 4, 5]], // indices into assets
     // Slopes in radians, altitudes and gaps in metres. Solid: radius the car can hit, times scale.
     assets: [
       { model: 'tree_pineTallA_detailed', attempts: 80, clumped: true, scaleMin: 5, scaleMax: 9, maxSlope: 0.55, maxAltitude: 165, roadGap: 4, sink: 0.03, solid: 0.05 },
@@ -204,7 +308,12 @@ export const config = {
       { model: 'rock_largeA', attempts: 22, clumped: false, scaleMin: 2, scaleMax: 5, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12, solid: 0.3 },
       { model: 'rock_largeC', attempts: 22, clumped: false, scaleMin: 1.5, scaleMax: 4, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12, solid: 0.3 },
       { model: 'rock_tallC', attempts: 16, clumped: false, scaleMin: 2, scaleMax: 5, maxSlope: 0.45, maxAltitude: 230, roadGap: 6, sink: 0.14, solid: 0.3 },
-    ],
+      { model: 'cactus', attempts: 34, clumped: false, scaleMin: 3, scaleMax: 6.5, maxSlope: 0.4, maxAltitude: 140, roadGap: 4, sink: 0.03, solid: 0.09 },
+      { model: 'cactusSmall', attempts: 40, clumped: false, scaleMin: 0.8, scaleMax: 1.8, maxSlope: 0.45, maxAltitude: 160, roadGap: 4, sink: 0.05, solid: 0.3 },
+      { model: 'dryBush', attempts: 60, clumped: false, scaleMin: 0.7, scaleMax: 1.6, maxSlope: 0.5, maxAltitude: 180, roadGap: 4, sink: 0.05, solid: 0 },
+      { model: 'rock_largeA', colour: 0xb0714a, attempts: 16, clumped: false, scaleMin: 2, scaleMax: 6, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12, solid: 0.3 },
+      { model: 'rock_tallC', colour: 0xb8794f, attempts: 14, clumped: false, scaleMin: 2, scaleMax: 7, maxSlope: 0.45, maxAltitude: 230, roadGap: 6, sink: 0.14, solid: 0.3 },
+    ] as ScatterAsset[],
     // Colours for the models' materials, by name.
     palette: {
       leafsDark: 0x3f6b3a,
@@ -407,6 +516,9 @@ export const config = {
     forest: [54, 92, 52],
     rock: [138, 124, 108],
     snow: [240, 245, 252],
+    sandLow: [222, 184, 124],
+    sandHigh: [206, 150, 96],
+    redRock: [168, 98, 66],
     water: [62, 118, 150],
   },
   audio: {

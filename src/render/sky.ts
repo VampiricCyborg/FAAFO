@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { config } from '../config';
+import { config, DESERT_CONFIG as desert, MOUNTAIN_CONFIG as mountain } from '../config';
 
 // Sky dome, sun, fill light and fog, all driven by one time of day in 0..1:
 // 0 is midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset.
@@ -20,6 +20,13 @@ const looks: Look[] = config.sky.looks.map((look) => ({
   sun: new THREE.Color(look.sun),
 }));
 
+const tints = [mountain, desert].map((biome) => ({
+  fog: new THREE.Color(biome.fogTint),
+  sky: new THREE.Color(biome.skyTint),
+  sun: new THREE.Color(biome.sunTint),
+}));
+const tint = new THREE.Color();
+
 const lightRight = new THREE.Vector3();
 const lightUp = new THREE.Vector3();
 const focus = new THREE.Vector3();
@@ -30,6 +37,8 @@ export class Sky {
   private readonly fill = new THREE.HemisphereLight();
   private readonly fog = new THREE.FogExp2(0, 0.002);
   private clearDensity = 0.002;
+  private time = config.sky.startTime;
+  private biome = 0; // 0 mountains, 1 desert
   private readonly direction = new THREE.Vector3(); // towards the sun
   private readonly lightDirection = new THREE.Vector3(); // never below the horizon
   private readonly dome: THREE.Mesh;
@@ -104,7 +113,8 @@ export class Sky {
   /** Bad weather thickens the fog. Both are 0..1. */
   setWeather(wetness: number, snowCover: number): void {
     const { wetFog, snowFog } = config.weather;
-    this.fog.density = this.clearDensity * (1 + wetness * wetFog + snowCover * snowFog);
+    const haze = mountain.fogDensity + (desert.fogDensity - mountain.fogDensity) * this.biome;
+    this.fog.density = this.clearDensity * haze * (1 + wetness * wetFog + snowCover * snowFog);
   }
 
   get horizon(): THREE.Color {
@@ -120,7 +130,15 @@ export class Sky {
     this.sun.shadow.map = null;
   }
 
+  /** Colours for the land the camera is over: 0 mountains, 1 desert. */
+  setBiome(weight: number): void {
+    if (weight === this.biome) return;
+    this.biome = weight;
+    this.setTime(this.time);
+  }
+
   setTime(time: number): void {
+    this.time = time;
     const angle = (time - 0.25) * Math.PI * 2;
     const { sunTilt, minLightElevation } = config.sky;
     this.direction.set(Math.cos(angle), Math.sin(angle), sunTilt).normalize();
@@ -141,6 +159,10 @@ export class Sky {
     this.uniforms.zenith.value.lerpColors(a.zenith, b.zenith, t);
     this.uniforms.horizon.value.lerpColors(a.horizon, b.horizon, t);
     this.sun.color.lerpColors(a.sun, b.sun, t);
+    const [from, to] = [tints[0]!, tints[1]!];
+    this.uniforms.zenith.value.multiply(tint.lerpColors(from.sky, to.sky, this.biome));
+    this.uniforms.horizon.value.multiply(tint.lerpColors(from.fog, to.fog, this.biome));
+    this.sun.color.multiply(tint.lerpColors(from.sun, to.sun, this.biome));
     this.sun.intensity = a.sunIntensity + (b.sunIntensity - a.sunIntensity) * t;
     this.uniforms.glow.value.copy(this.sun.color).multiplyScalar(THREE.MathUtils.smoothstep(elevation, -0.14, -0.02));
     this.uniforms.night.value = 1 - THREE.MathUtils.smoothstep(elevation, -0.25, -0.02);

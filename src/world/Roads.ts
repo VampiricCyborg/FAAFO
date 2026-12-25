@@ -86,15 +86,14 @@ function rampFalloffs(line: Float32Array, canyonAt: (wx: number, wz: number) => 
 
 /**
  * Finds the bridges and tunnels of every line, from how far the road is above or
- * below the ground without roads. `river` is the distance to the nearest river.
+ * below the ground without roads. `bank` is the distance to the nearest river's bank.
  */
 export function findSpans(
   polylines: Float32Array[],
   ground: (wx: number, wz: number) => number,
-  river: (wx: number, wz: number) => number,
+  bank: (wx: number, wz: number) => number,
 ): RoadSpan[][] {
   const c = config.roads;
-  const crossing = config.rivers.bedWidth / 2 + config.rivers.bankWidth;
   return polylines.map((line, own) => {
     const n = line.length / 3;
     const last = n - 1;
@@ -111,7 +110,7 @@ export function findSpans(
       const right = ground(x - dz * scale, z + dx * scale);
       const highest = Math.max(middle, left, right);
       const lowest = Math.min(middle, left, right);
-      const overRiver = river(x, z) < crossing;
+      const overRiver = bank(x, z) < 0;
       if (!overRiver && crowded(polylines, own, i)) continue;
       lifted[i] = y - highest > c.deckThickness ? 1 : 0;
       if (overRiver) forced[i] = wanted[i] = BRIDGE;

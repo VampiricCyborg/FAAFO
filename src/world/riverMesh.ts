@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { config } from '../config';
 import { ParticleBox, pixelsPerMetre } from '../environment/ParticleBox';
 import { createWaterMaterial } from '../render/materials';
-import { isWaterfall } from './Rivers';
+import { biomeWeight } from './heightfield';
+import { isWaterfall, riverShape, waterDepth } from './Rivers';
 
 // The water of every river: ribbons along the bed lines, cut into pieces that can
 // be culled. Waterfalls are part of the ribbon, and the nearest ones get spray.
 
 const r = config.rivers;
-const HALF = r.bedWidth / 2 + r.bankWidth * r.waterReach;
 /** A waterfall's profile: share of the way along, share of the drop. It leaps clear of the rock. */
 const FALL = [[r.lipStart, 0], [0.5, 0.1], [0.68, 0.45], [0.78, 1]] as const;
 
@@ -26,7 +26,9 @@ export class RiverWater {
     const material = createWaterMaterial(this.time);
     for (const line of lines) {
       for (let from = 0; from + 5 < line.length; from += r.pieceSegments * 3) {
-        const mesh = new THREE.Mesh(this.ribbon(line, from), material);
+        const ribbon = this.ribbon(line, from);
+        if (!ribbon) continue; // a dry wash
+        const mesh = new THREE.Mesh(ribbon, material);
         mesh.matrixAutoUpdate = false;
         this.pieces.push(mesh);
         scene.add(mesh);
@@ -81,12 +83,14 @@ export class RiverWater {
     }
   }
 
-  private ribbon(line: Float32Array, from: number): THREE.BufferGeometry {
+  private ribbon(line: Float32Array, from: number): THREE.BufferGeometry | null {
     const last = Math.min(line.length - 3, from + r.pieceSegments * 3);
     const positions: number[] = [];
     const uvs: number[] = [];
     const foams: number[] = [];
+    const wet: boolean[] = [];
     let run = (from / 3) * r.pointSpacing; // texture length so far, so pieces join up
+    let depth = 0;
     const row = (x: number, y: number, z: number, i: number, half: number, foam: number): void => {
       const a = Math.max(0, i - 3);
       const b = Math.min(line.length - 3, i + 3);
@@ -96,21 +100,26 @@ export class RiverWater {
       positions.push(x + dz * scale, y, z - dx * scale, x - dz * scale, y, z + dx * scale);
       uvs.push(0.5 + half / 8, run / 8, 0.5 - half / 8, run / 8);
       foams.push(foam, foam);
+      wet.push(depth > 0);
     };
     for (let i = from; i <= last; i += 3) {
       const x = line[i]!;
-      const y = line[i + 1]! + r.depth;
       const z = line[i + 2]!;
-      row(x, y, z, i, HALF, 0);
+      const desert = biomeWeight(x, z);
+      depth = waterDepth(desert);
+      const y = line[i + 1]! + depth;
+      const { bed, crest } = riverShape(desert);
+      const half = bed + (crest - bed) * r.waterReach;
+      row(x, y, z, i, half, 0);
       if (i === last) break;
       run += r.pointSpacing;
-      if (!isWaterfall(line, i)) continue;
+      if (depth <= 0 || !isWaterfall(line, i)) continue;
       const drop = line[i + 1]! - line[i + 4]!;
       const dx = line[i + 3]! - x;
       const dz = line[i + 5]! - z;
       run -= r.pointSpacing;
       for (const [along, down] of FALL) {
-        row(x + dx * along, y - drop * down, z + dz * along, i, HALF * 0.8, down === 0 ? 0.3 : 1);
+        row(x + dx * along, y - drop * down, z + dz * along, i, half * 0.8, down === 0 ? 0.3 : 1);
         run += drop / 3;
       }
       this.falls.push(x + dx * 0.8, y - drop, z + dz * 0.8);
@@ -120,9 +129,11 @@ export class RiverWater {
     const rows = positions.length / 6;
     const index: number[] = [];
     for (let k = 0; k + 1 < rows; k++) {
+      if (!wet[k] && !wet[k + 1]) continue;
       const v = k * 2;
       index.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
     }
+    if (index.length === 0) return null;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));

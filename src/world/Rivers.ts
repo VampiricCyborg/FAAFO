@@ -1,4 +1,4 @@
-import { config } from '../config';
+import { config, DESERT_CONFIG, MOUNTAIN_CONFIG } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
 
 // Rivers are splines, generated once from the seed like roads. The terrain is
@@ -12,10 +12,11 @@ interface Point {
 }
 
 const r = config.rivers;
-const BED = r.bedWidth / 2;
-const CREST = BED + r.bankWidth;
+const wet = MOUNTAIN_CONFIG.shape;
+const dry = DESERT_CONFIG.shape;
+const CREST = wet.riverBedWidth / 2 + wet.riverBankWidth;
 /** Beyond this the ground is never touched: the crest has sloped away to nothing it could raise. */
-const REACH = CREST + r.leveeWidth;
+const REACH = Math.max(CREST, dry.riverBedWidth / 2 + dry.riverBankWidth) + r.leveeWidth;
 const CELL = 32;
 const GRID_HALF = r.regionHalf + 128;
 const GRID = Math.ceil((GRID_HALF * 2) / CELL);
@@ -25,8 +26,26 @@ function smoothstep(a: number, b: number, x: number): number {
   return k * k * (3 - 2 * k);
 }
 
+type Biome = (wx: number, wz: number) => number;
+
+const cross = { bed: 0, crest: 0 };
+
+/** Metres from the middle to the foot and to the top of the banks. The result is reused by the next call. */
+export function riverShape(desert: number): { bed: number; crest: number } {
+  cross.bed = (wet.riverBedWidth + (dry.riverBedWidth - wet.riverBedWidth) * desert) / 2;
+  cross.crest = cross.bed + wet.riverBankWidth + (dry.riverBankWidth - wet.riverBankWidth) * desert;
+  return cross;
+}
+
+/** Water above the bed. It runs out on the way into the desert, leaving a dry wash: below zero there is none. */
+export function waterDepth(desert: number): number {
+  return r.depth * (1 - desert * 2);
+}
+
 /** Bed centre lines, source first: x, bed height, z triples, evenly spaced and always descending. */
-export function generateRivers(seed: number, height: Height): Float32Array[] {
+export function generateRivers(
+  seed: number, height: Height, biome: Biome = () => 0,
+): Float32Array[] {
   const layer = hashCoords(seed, 400, 0);
   const half = Math.floor(r.regionHalf / r.sourceSpacing);
   const sources: (Point & { h: number })[] = [];
@@ -40,17 +59,19 @@ export function generateRivers(seed: number, height: Height): Float32Array[] {
         const h = height(x, z);
         if (h > best.h && h < r.sourceMax) best = { x, z, h };
       }
-      if (best.h >= r.sourceMin) sources.push(best);
+      if (best.h < r.sourceMin) continue;
+      const density = wet.riverDensity + (dry.riverDensity - wet.riverDensity) * biome(best.x, best.z);
+      if (random() < density) sources.push(best);
     }
   }
   sources.sort((a, b) => b.h - a.h || a.x - b.x);
 
   const rivers: Float32Array[] = [];
   for (const source of sources) {
-    const river = trace(source, rivers, height);
+    const river = trace(source, rivers, height, biome);
     if (river) rivers.push(river);
   }
-  for (let round = 0; round < r.bankRounds && lowerToBanks(rivers, height); round++);
+  for (let round = 0; round < r.bankRounds && lowerToBanks(rivers, height, biome); round++);
   return rivers;
 }
 
@@ -67,12 +88,12 @@ export function atConfluence(lines: Float32Array[], line: Float32Array, i: numbe
 }
 
 /** The tops of the banks to each side of the line at point `i`, as [left x, left z, right x, right z]. */
-export function bankPoints(line: Float32Array, i: number): [number, number, number, number] {
+export function bankPoints(line: Float32Array, i: number, desert: number): [number, number, number, number] {
   const before = Math.max(0, i - 3);
   const after = Math.min(line.length - 3, i + 3);
   const dx = line[after]! - line[before]!;
   const dz = line[after + 2]! - line[before + 2]!;
-  const scale = CREST / (Math.hypot(dx, dz) || 1);
+  const scale = riverShape(desert).crest / (Math.hypot(dx, dz) || 1);
   const x = line[i]!;
   const z = line[i + 2]!;
   return [x + dz * scale, z - dx * scale, x - dz * scale, z + dx * scale];
@@ -82,15 +103,15 @@ export function bankPoints(line: Float32Array, i: number): [number, number, numb
  * Where a lower reach cuts into the bank of a higher one, as inside a bend above
  * a waterfall, lowers the higher bed until its banks hold the water again.
  */
-function lowerToBanks(lines: Float32Array[], height: Height): boolean {
-  const carved = new Rivers(lines);
+function lowerToBanks(lines: Float32Array[], height: Height, biome: Biome): boolean {
+  const carved = new Rivers(lines, biome);
   let changed = false;
   for (const line of lines) {
     for (let i = 0; i < line.length; i += 3) {
-      const [ax, az, bx, bz] = bankPoints(line, i);
+      const [ax, az, bx, bz] = bankPoints(line, i, biome(line[i]!, line[i + 2]!));
       const bank = Math.min(
-        carved.carve(ax, az, height(ax, az)),
-        carved.carve(bx, bz, height(bx, bz)),
+        carved.carve(ax, az, height(ax, az), biome(ax, az)),
+        carved.carve(bx, bz, height(bx, bz), biome(bx, bz)),
       );
       const highest = bank - r.depth - r.freeboard / 2;
       if (line[i + 1]! > highest && !atConfluence(lines, line, i)) {
@@ -104,7 +125,7 @@ function lowerToBanks(lines: Float32Array[], height: Height): boolean {
 }
 
 /** Walks downhill from a source, then smooths the walk and gives it a bed. */
-function trace(source: Point, rivers: Float32Array[], height: Height): Float32Array | null {
+function trace(source: Point, rivers: Float32Array[], height: Height, biome: Biome): Float32Array | null {
   const walk: Point[] = [source];
   let { x, z } = source;
   let direction: number | null = null;
@@ -157,7 +178,7 @@ function trace(source: Point, rivers: Float32Array[], height: Height): Float32Ar
     });
   }
   const points = easeBends(resample(catmullRom(line)));
-  const bed = bedHeights(points, height, joined ? joined.line[joined.index + 1]! : null);
+  const bed = bedHeights(points, height, biome, joined ? joined.line[joined.index + 1]! : null);
   const out = new Float32Array(points.length * 3);
   points.forEach((p, i) => out.set([p.x, bed[i]!, p.z], i * 3));
   return out;
@@ -265,9 +286,9 @@ function resample(p: Point[]): Point[] {
 }
 
 /** Below the ground and falling at every point. Steep stretches become pools with waterfalls between. */
-function bedHeights(points: Point[], height: Height, joinAt: number | null): number[] {
+function bedHeights(points: Point[], height: Height, biome: Biome, joinAt: number | null): number[] {
   const n = points.length;
-  let ground = points.map((p) => height(p.x, p.z) - r.cut);
+  let ground = points.map((p) => height(p.x, p.z) - wet.riverCut - (dry.riverCut - wet.riverCut) * biome(p.x, p.z));
   for (let i = 1; i < n; i++) ground[i] = Math.min(ground[i]!, ground[i - 1]! - r.minDrop);
   const bed = [ground[0]!];
   let i = 1;
@@ -312,7 +333,10 @@ export class Rivers {
   private readonly cells: (number[] | undefined)[] = new Array(GRID * GRID);
   private readonly segments: number[] = []; // x0, y0, z0, x1, y1, z1 each
 
-  constructor(readonly lines: Float32Array[]) {
+  constructor(
+    readonly lines: Float32Array[],
+    private readonly biome: Biome,
+  ) {
     for (const line of lines) {
       for (let i = 0; i + 5 < line.length; i += 3) {
         const index = this.segments.length;
@@ -335,24 +359,26 @@ export class Rivers {
 
   /** Height of the water nearest to here. Only means something near a river. */
   surface(wx: number, wz: number): number {
-    return this.query(wx, wz).bed + r.depth;
+    return this.query(wx, wz).bed + Math.max(0, waterDepth(this.biome(wx, wz)));
   }
 
   /** How strongly a river shapes the ground here: 1 on its bed, 0 at the top of its banks. */
   influence(wx: number, wz: number): number {
-    return 1 - smoothstep(BED, CREST, this.query(wx, wz).distance);
+    const { bed, crest } = riverShape(this.biome(wx, wz));
+    return 1 - smoothstep(bed, crest, this.query(wx, wz).distance);
   }
 
   /**
    * Cuts the river into a natural height: a flat bed, then banks that rise to the
    * land. Where the land beside it is lower than the water, a low levee holds it in.
    */
-  carve(wx: number, wz: number, height: number): number {
+  carve(wx: number, wz: number, height: number, desert: number): number {
     const { distance, bed } = this.query(wx, wz);
     if (distance >= REACH) return height;
+    const shape = riverShape(desert);
     const crest = bed + r.depth + r.freeboard;
-    if (distance >= CREST) return Math.max(height, crest - (distance - CREST) * r.leveeSlope);
-    return bed + (Math.max(height, crest) - bed) * smoothstep(BED, CREST, distance);
+    if (distance >= shape.crest) return Math.max(height, crest - (distance - shape.crest) * r.leveeSlope);
+    return bed + (Math.max(height, crest) - bed) * smoothstep(shape.bed, shape.crest, distance);
   }
 
   private cellOf(w: number): number {

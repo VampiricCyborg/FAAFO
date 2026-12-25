@@ -19,7 +19,7 @@ import { WorldMap } from './ui/worldMap';
 import { Vehicle } from './vehicle/Vehicle';
 import { VehicleInput } from './vehicle/VehicleInput';
 import { ChunkManager } from './world/ChunkManager';
-import { floorUnder, inTunnel, initHeightfield } from './world/heightfield';
+import { biomeWeight, floorUnder, inTunnel, initHeightfield } from './world/heightfield';
 import { RoadStructures } from './world/roadStructures';
 import { RiverWater } from './world/riverMesh';
 import { createRoadMeshes } from './world/roadMesh';
@@ -66,6 +66,7 @@ export class Game {
   private quality: Quality = config.session.defaultQuality;
   private volume = 0;
   private timeOfDay = config.sky.startTime;
+  private biome = 0; // what the sky shows: 0 mountains, 1 desert
   private playing = false; // false on the title screen and while paused
   private started = false; // nothing worth saving before the first drive
   private sinceSave = 0;
@@ -227,6 +228,11 @@ export class Game {
     if (weather.automatic) this.hud.setWeather(weather.kind, weather.intensity);
     groundWeather.wetness.value = weather.wetness;
     groundWeather.snowCover.value = weather.snowCover;
+    // Follows the camera, but slowly, so a fast crossing or a jump on the map does not snap.
+    const desert = biomeWeight(this.camera.position.x, this.camera.position.z);
+    this.biome += (desert - this.biome) * (1 - Math.exp(-delta / config.world.biomeSeconds));
+    if (Math.abs(desert - this.biome) < 0.001) this.biome = desert;
+    this.sky.setBiome(this.biome);
     this.sky.setWeather(weather.wetness, weather.snowCover);
     this.sky.follow(position);
     this.vehicle.syncVisuals(this.accumulator / fixedDt);

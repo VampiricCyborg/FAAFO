@@ -54,17 +54,23 @@ terrainMaterial.onBeforeCompile = (shader) => {
     dryTint: { value: new THREE.Color(m.dryTint) },
     rockTint: { value: new THREE.Color(m.rockTint) },
     snowTint: { value: new THREE.Color(m.snowTint) },
+    sandTint: { value: new THREE.Color(m.sandTint) },
+    sandDarkTint: { value: new THREE.Color(m.sandDarkTint) },
+    redRockTint: { value: new THREE.Color(m.redRockTint) },
+    desertSnowLine: { value: m.desertSnowLine },
+    rippleScale: { value: (Math.PI * 2) / m.rippleLength },
     snowLine: { value: new THREE.Vector2(m.snowLow, m.snowHigh) },
     rockSlope: { value: new THREE.Vector2(Math.cos(m.rockSlopeHigh), Math.cos(m.rockSlopeLow)) },
     tiling: { value: new THREE.Vector3(1 / m.grassSize, 1 / m.rockSize, 1 / m.snowSize) },
   });
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying vec3 vUp;')
+    .replace('#include <common>', '#include <common>\nattribute float biome;\nvarying float vBiome;\nvarying vec3 vWorld;\nvarying vec3 vUp;')
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-      vUp = normal;`,
+      vUp = normal;
+      vBiome = biome;`,
     );
   shader.fragmentShader = shader.fragmentShader
     .replace(
@@ -72,6 +78,9 @@ terrainMaterial.onBeforeCompile = (shader) => {
       `#include <common>
       varying vec3 vWorld;
       varying vec3 vUp;
+      varying float vBiome;
+      uniform vec3 sandTint, sandDarkTint, redRockTint;
+      uniform float desertSnowLine, rippleScale;
       uniform sampler2D grassMap, rockMap, snowMap, grassNormal, rockNormal;
       uniform vec3 grassTint, dryTint, rockTint, snowTint, tiling;
       uniform vec2 snowLine, rockSlope;
@@ -108,11 +117,20 @@ terrainMaterial.onBeforeCompile = (shader) => {
 
       vec3 grass = grassFine * (0.45 + broad) * mix(grassTint, dryTint, smoothstep(0.35, 0.75, broad));
       vec3 rock = rockTex * (0.6 + broad * 0.7) * rockTint;
-      vec3 snow = texture2D(snowMap, vWorld.xz * tiling.z).rgb * snowTint;
+      vec3 grain = texture2D(snowMap, vWorld.xz * tiling.z).rgb;
+      vec3 snow = grain * snowTint;
+
+      // Desert takes over in ragged patches rather than as an even fade.
+      float desert = smoothstep(0.0, 1.0, vBiome * 1.5 - 0.25 + (broad - 0.5) * 0.5 * (1.0 - abs(vBiome * 2.0 - 1.0)));
+      vec3 sand = grain * (0.72 + broad * 0.45) * mix(sandTint, sandDarkTint, smoothstep(0.45, 0.8, patches));
+      grass = mix(grass, sand, desert);
+      // Red rock lies in level layers.
+      float layer = sin(vWorld.y * 0.9 + broad * 2.0) * 0.5 + sin(vWorld.y * 0.31 + 1.3) * 0.5;
+      rock = mix(rock, rockTex * (0.75 + broad * 0.5) * redRockTint * (1.0 + layer * 0.2), desert);
 
       float detail = (grassFine.g - 0.25) * 0.25 + (patches - 0.6) * 0.1;
       float rockiness = 1.0 - smoothstep(rockSlope.x, rockSlope.y, upN.y + detail);
-      float snowiness = smoothstep(snowLine.x, snowLine.y, vWorld.y + detail * 120.0 + snowCover * snowLineDrop)
+      float snowiness = smoothstep(snowLine.x, snowLine.y, vWorld.y - desert * desertSnowLine + detail * 120.0 + snowCover * snowLineDrop)
         * smoothstep(0.55, 0.8, upN.y);
       vec3 bare = mix(grass, rock, rockiness) * mix(vec3(1.0), wetTint, wetness);
       diffuseColor.rgb = mix(bare, snow, snowiness);`,
@@ -132,7 +150,11 @@ terrainMaterial.onBeforeCompile = (shader) => {
       vec3 rockBump = vec3(0.0, rx.y, rx.x) * axes.x
         + vec3(ry.x, 0.0, ry.y) * axes.y
         + vec3(rz.x, rz.y, 0.0) * axes.z;
-      vec3 bump = mix(vec3(gn.x, 0.0, gn.y) * 0.6, rockBump * 1.1, rockiness) * (1.0 - snowiness * 0.8);
+      // Wind ripples in the sand, gone before they are too fine to draw.
+      float phase = (vWorld.x * 0.8 + vWorld.z * 0.6 + broad * 1.6) * rippleScale;
+      float ripple = cos(phase) * 0.16 * (1.0 - smoothstep(15.0, 55.0, length(vViewPosition)));
+      vec3 loose = mix(vec3(gn.x, 0.0, gn.y) * 0.6, vec3(gn.x * 0.15 + ripple * 0.8, 0.0, gn.y * 0.15 + ripple * 0.6), desert);
+      vec3 bump = mix(loose, rockBump * 1.1, rockiness) * (1.0 - snowiness * 0.8);
       normal = normalize((viewMatrix * vec4(normalize(upN + bump), 0.0)).xyz);
       #endif`,
     );

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { config, TERRAIN_VERSION } from '../src/config';
+import { config, DESERT_CONFIG, MOUNTAIN_CONFIG, TERRAIN_VERSION, type BiomeShape } from '../src/config';
 import { hashCoords, mulberry32 } from '../src/core/rng';
 import { load, save, terrainChanged, type SaveV1, type SaveV2 } from '../src/save/save';
 import {
-  baseHeight, boreFloor, initHeightfield, riverDistance, riverLines, riverSurface, roadDistance, roadHeight, sampleHeight,
+  baseHeight, biomeWeight, blendShapes, boreFloor, inRiverBed, initHeightfield, riverLines, riverSurface, roadDistance, roadHeight, sampleHeight,
 } from '../src/world/heightfield';
 import { generateRoads } from '../src/world/roadNetwork';
 import { atConfluence, bankPoints, generateRivers } from '../src/world/Rivers';
@@ -35,6 +35,21 @@ describe('heightfield', () => {
     expect(points.map(([x, z]) => sampleHeight(x, z))).not.toEqual(first);
     initHeightfield(config.world.seed);
     expect(points.map(([x, z]) => sampleHeight(x, z))).toEqual(first);
+  });
+});
+
+describe('biomes', () => {
+  it('blend every setting, and share their wavelengths', () => {
+    const [a, b] = [MOUNTAIN_CONFIG.shape, DESERT_CONFIG.shape];
+    // Anything that should be blended but is not stays NaN. The shared ones are never touched.
+    const out = Object.fromEntries(
+      Object.entries(a).map(([key, value]) => [key, key.endsWith('Wavelength') ? value : NaN]),
+    ) as BiomeShape;
+    blendShapes(a, b, 0.25, out);
+    for (const key of Object.keys(a) as (keyof BiomeShape)[]) {
+      expect(out[key]).toBeCloseTo(a[key] * 0.75 + b[key] * 0.25, 9);
+      if (key.endsWith('Wavelength')) expect(b[key]).toBe(a[key]);
+    }
   });
 });
 
@@ -123,7 +138,7 @@ describe('rivers', () => {
           mouths++;
           continue;
         }
-        const [ax, az, bx, bz] = bankPoints(line, i);
+        const [ax, az, bx, bz] = bankPoints(line, i, biomeWeight(line[i]!, line[i + 2]!));
         expect(baseHeight(ax, az)).toBeGreaterThan(water);
         expect(baseHeight(bx, bz)).toBeGreaterThan(water);
         checked++;
@@ -192,7 +207,7 @@ describe('bridges and tunnels', () => {
         expect(sampleHeight(px, pz)).toBe(baseHeight(px, pz));
         expect(roadHeight(px, pz) - sampleHeight(px, pz)).toBeGreaterThan(r.deckThickness);
       }
-      if (riverDistance(x, z) < config.rivers.bedWidth) {
+      if (inRiverBed(x, z)) {
         expect(roadHeight(x, z) - r.deckThickness - riverSurface(x, z)).toBeGreaterThan(1.5);
       }
     });

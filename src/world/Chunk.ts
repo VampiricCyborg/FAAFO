@@ -37,6 +37,7 @@ export class Chunk {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+    geometry.setAttribute('biome', new THREE.BufferAttribute(data.biome, 1));
     geometry.setIndex(data.index ? new THREE.BufferAttribute(data.index, 1) : sharedIndex[this.lod]!);
     this.solid = data.solid;
 

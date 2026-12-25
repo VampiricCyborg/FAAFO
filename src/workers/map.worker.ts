@@ -1,5 +1,6 @@
 import { config } from '../config';
-import { initHeightfield, riverDistance, sampleHeight } from '../world/heightfield';
+import { initHeightfield, riverDistance, sampledBiome, sampleHeight } from '../world/heightfield';
+import { riverShape, waterDepth } from '../world/Rivers';
 import type { RoadData } from '../world/Roads';
 import { forestCover, initScatter } from '../world/Scatter';
 
@@ -27,6 +28,7 @@ const m = config.worldMap;
 const size = m.tilePixels;
 const row = size + 2; // one pixel past each edge, so shading matches between tiles
 const heights = new Float32Array(row * row);
+const biome = new Float32Array(row * row);
 
 function smoothstep(low: number, high: number, x: number): number {
   const k = Math.max(0, Math.min(1, (x - low) / (high - low)));
@@ -40,6 +42,7 @@ function drawTile({ level, tx, tz }: MapRequest): ImageData {
   for (let j = 0; j < row; j++) {
     for (let i = 0; i < row; i++) {
       heights[j * row + i] = sampleHeight(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step);
+      biome[j * row + i] = sampledBiome();
     }
   }
   const image = new ImageData(size, size);
@@ -56,20 +59,24 @@ function drawTile({ level, tx, tz }: MapRequest): ImageData {
 
       // The same rules as the terrain shader: steep is rock, high is snow.
       const rock = smoothstep(t.rockSlopeLow, t.rockSlopeHigh, slope);
-      const snow = smoothstep(t.snowLow, t.snowHigh, y) * (1 - smoothstep(0.64, 0.99, slope));
+      const desert = biome[p]!;
+      const snow = smoothstep(t.snowLow, t.snowHigh, y - desert * t.desertSnowLine) * (1 - smoothstep(0.64, 0.99, slope));
       const cover = forestCover(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step);
       const trees =
-        smoothstep(0.35, 0.75, cover) * (1 - smoothstep(100, 160, y)) * (1 - smoothstep(0.45, 0.58, slope));
+        smoothstep(0.35, 0.75, cover) * (1 - smoothstep(100, 160, y)) * (1 - smoothstep(0.45, 0.58, slope)) * (1 - desert);
       const high = smoothstep(0, t.snowLow, y);
       // Wide enough to see at any zoom.
-      const wet = riverDistance(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step) < Math.max(config.rivers.bedWidth, step * 0.8);
+      const wet =
+        waterDepth(desert) > 0 &&
+        riverDistance(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step) < Math.max(riverShape(desert).bed * 2, step * 0.8);
       // Light from the north-west, as on printed maps.
       const light = (1 + (dx + dz) * 0.7) / Math.sqrt(1 + steep * steep);
       const shade = 0.35 + 0.65 * Math.max(0, Math.min(1.5, light));
       for (let c = 0; c < 3; c++) {
         let v = m.low[c]! + (m.high[c]! - m.low[c]!) * high;
+        v += (m.sandLow[c]! + (m.sandHigh[c]! - m.sandLow[c]!) * high - v) * desert;
         v += (m.forest[c]! - v) * trees * 0.75;
-        v += (m.rock[c]! - v) * rock;
+        v += (m.rock[c]! + (m.redRock[c]! - m.rock[c]!) * desert - v) * rock;
         v += (m.snow[c]! - v) * snow;
         data[o + c] = wet ? m.water[c]! : v * shade;
       }

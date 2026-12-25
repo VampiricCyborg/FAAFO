@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { config } from '../config';
 import { concreteMaterial, tunnelMaterial } from '../render/materials';
-import { riverDistance, roadHeight, sampleHeight } from './heightfield';
+import { inRiverBed, roadHeight, sampleHeight } from './heightfield';
 import { roadSpline } from './roadMesh';
 import type { RoadData, RoadSpan } from './Roads';
 
@@ -211,7 +211,7 @@ function bridge(road: RoadFrame, span: RoadSpan): Structure {
     const drop = centre.y - ground;
     // Too deep to reach, too shallow to need one, or in the water: the gap is just wider.
     if (drop > c.pierMaxHeight || drop < 2.5) continue;
-    if (riverDistance(centre.x, centre.z) < config.rivers.bedWidth) continue;
+    if (inRiverBed(centre.x, centre.z)) continue;
     const bottom = -drop - 3;
     const pier = box(-2, 2, bottom, -c.deckThickness);
     road.sweep(shape, pier, along - 0.6, along + 0.6, true, plain);

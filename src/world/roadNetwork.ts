@@ -1,6 +1,6 @@
 import { config } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
-import { baseHeight, riverDistance, riverLines, riverSurface } from './heightfield';
+import { bankDistance, baseHeight, riverDistance, riverLines, riverSurface } from './heightfield';
 import { findSpans, type RoadData } from './Roads';
 
 // Builds the road network once per world: a loop through valley floors, and
@@ -65,7 +65,7 @@ export function generateRoads(seed: number): RoadData {
   const first = findPath(heights, taken, hub, (i, j) => onLoop[j * N + i] === 1, null);
   const finish = (): RoadData => ({
     polylines,
-    spans: findSpans(polylines, baseHeight, riverDistance),
+    spans: findSpans(polylines, baseHeight, bankDistance),
     rivers,
   });
   if (first.length < 3) return finish();
@@ -413,9 +413,8 @@ function leaveGround(line: Point[], heights: number[], closed: boolean): number[
   });
   shiftRuns(h, digs, -1, r.minSpanLength / r.pointSpacing + 1, closed);
 
-  const bank = config.rivers.bedWidth / 2 + config.rivers.bankWidth + r.pointSpacing;
   const lifts = line.map(({ x, z }, i) => {
-    if (riverDistance(x, z) > bank) return NaN;
+    if (bankDistance(x, z) > r.pointSpacing) return NaN;
     const least = Math.max(riverSurface(x, z) + r.waterClearance, Math.max(...ground[i]!) + r.bridgeClearance);
     return Math.max(0, least - h[i]!);
   });
