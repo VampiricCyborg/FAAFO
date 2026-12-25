@@ -1,7 +1,8 @@
 import { config } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
-import { baseHeight } from './heightfield';
-import type { RoadData } from './Roads';
+import { CITY_HALF, cityWeight } from './cityLayout';
+import { bankDistance, baseHeight, riverDistance, riverLines, riverSurface } from './heightfield';
+import { findSpans, type RoadData } from './Roads';
 
 // Builds the road network once per world: a loop through valley floors, and
 // one road across the middle. Needs initHeightfield(seed) to have run.
@@ -35,6 +36,7 @@ export function generateRoads(seed: number): RoadData {
     for (let i = 0; i < N; i++) heights[j * N + i] = baseHeight(world(i), world(j));
   }
   const taken = new Uint8Array(N * N); // cells close to a finished road
+  const rivers = riverLines();
 
   const random = mulberry32(hashCoords(seed, 100, 0));
   const nodes: Point[] = [];
@@ -62,7 +64,12 @@ export function generateRoads(seed: number): RoadData {
   const onLoop = new Uint8Array(N * N);
   for (const p of loopLine) onLoop[grid(p.z) * N + grid(p.x)] = 1;
   const first = findPath(heights, taken, hub, (i, j) => onLoop[j * N + i] === 1, null);
-  if (first.length < 3) return { polylines };
+  const finish = (): RoadData => {
+    const highway = cityRoad(heights, taken, onLoop, loopLine, loopHeights);
+    if (highway) polylines.push(highway);
+    return { polylines, spans: findSpans(polylines, baseHeight, bankDistance), rivers };
+  };
+  if (first.length < 3) return finish();
   const away = Math.atan2(first.at(-1)!.z - hub.z, first.at(-1)!.x - hub.x);
   const second = findPath(
     heights,
@@ -75,7 +82,7 @@ export function generateRoads(seed: number): RoadData {
     },
     null,
   );
-  if (second.length < 3) return { polylines };
+  if (second.length < 3) return finish();
 
   // Both ends finish exactly on the loop's centre line, at its height.
   const start = nearestIndex(loopLine, first.at(-1)!);
@@ -88,7 +95,30 @@ export function generateRoads(seed: number): RoadData {
   ];
   const line = shape(across, false);
   polylines.push(pack(line, profile(line, false, loopHeights[start], loopHeights[end]), false));
-  return { polylines };
+  return finish();
+}
+
+/** From the end of one of the city's streets to the loop, whichever gate is closest to it. */
+function cityRoad(
+  heights: Float32Array, taken: Uint8Array, onLoop: Uint8Array, loopLine: Point[], loopHeights: number[],
+): Float32Array | null {
+  const { x, z } = config.city;
+  let best: Point[] = [];
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const gate = { x: x + dx * CITY_HALF, z: z + dz * CITY_HALF };
+    // Straight out through the gate first.
+    const outside = { x: gate.x + dx * 60, z: gate.z + dz * 60 };
+    const path = findPath(heights, taken, outside, (i, j) => onLoop[j * N + i] === 1, null);
+    if (path.length > 2 && (best.length === 0 || path.length < best.length)) best = [gate, ...path];
+  }
+  if (best.length === 0) return null;
+  const end = nearestIndex(loopLine, best.at(-1)!);
+  const line = shape([...best.slice(0, -1), loopLine[end]!], false);
+  // Level with the street until it is well clear of the gate.
+  const street = baseHeight(best[0]!.x, best[0]!.z);
+  const level = 4;
+  const rise = profile(line.slice(level), false, street, loopHeights[end]);
+  return pack(line, [...new Array<number>(level).fill(street), ...rise], false);
 }
 
 function nearestIndex(line: Point[], to: Point): number {
@@ -110,6 +140,7 @@ function gentlest(x: number, z: number): Point {
     for (let dz = -r.nodeSearch; dz <= r.nodeSearch; dz += 20) {
       const px = x + dx;
       const pz = z + dz;
+      if (riverDistance(px, pz) < r.riverClearance || cityWeight(px, pz) > 0) continue;
       const h = baseHeight(px, pz);
       const cost =
         Math.abs(baseHeight(px + e, pz) - h) +
@@ -174,6 +205,9 @@ function findPath(
       if (taken[next] && Math.hypot(world(ni) - from.x, world(nj) - from.z) > r.separation * 2) {
         step *= r.crossingPenalty;
       }
+      // Cross rivers squarely; never follow their beds, however flat.
+      if (riverDistance(world(ni), world(nj)) < r.riverClearance) step *= r.riverPenalty;
+      if (cityWeight(world(ni), world(nj)) > 0.5) step *= config.city.roadPenalty;
       const total = cost[node]! + step;
       if (total >= cost[next]!) continue;
       cost[next] = total;
@@ -376,7 +410,64 @@ function profile(
     h = h.map((y, i) => y + atStart + (atEnd - atStart) * (i / (n - 1)));
   }
   soften(r.finalHeightPasses);
+  return leaveGround(line, h, closed);
+}
+
+/**
+ * Moves the road off the ground where that is worth it: down into hills it already
+ * cuts deep into, so they get a tunnel, and up over every river.
+ */
+function leaveGround(line: Point[], heights: number[], closed: boolean): number[] {
+  const n = line.length;
+  const h = [...heights];
+  const sides = (i: number): [number, number, number] => {
+    const { x, z } = line[i]!;
+    const a = line[Math.max(0, i - 1)]!;
+    const b = line[Math.min(n - 1, i + 1)]!;
+    const scale = r.spanCheckWidth / Math.hypot(b.x - a.x, b.z - a.z);
+    const sx = (b.z - a.z) * scale;
+    const sz = (a.x - b.x) * scale;
+    return [baseHeight(x, z), baseHeight(x + sx, z + sz), baseHeight(x - sx, z - sz)];
+  };
+  const ground = line.map((_, i) => sides(i));
+
+  const digs = line.map((_, i) => {
+    const cover = Math.min(...ground[i]!) - h[i]!;
+    const deep = ground[i]![0] - h[i]! > r.digDepth;
+    return deep && cover > r.tunnelThreshold - r.maxDig ? Math.max(0, r.tunnelThreshold + 0.3 - cover) : NaN;
+  });
+  shiftRuns(h, digs, -1, r.minSpanLength / r.pointSpacing + 1, closed);
+
+  const lifts = line.map(({ x, z }, i) => {
+    if (bankDistance(x, z) > r.pointSpacing) return NaN;
+    const least = Math.max(riverSurface(x, z) + r.waterClearance, Math.max(...ground[i]!) + r.bridgeClearance);
+    return Math.max(0, least - h[i]!);
+  });
+  shiftRuns(h, lifts, 1, 1, closed);
   return h;
+}
+
+/** Shifts each run of numbers by its largest one, with long gentle ramps to each side. */
+function shiftRuns(h: number[], wanted: number[], sign: number, least: number, closed: boolean): void {
+  const n = h.length;
+  for (let i = 0; i < n; i++) {
+    if (Number.isNaN(wanted[i]!)) continue;
+    let end = i;
+    while (end + 1 < n && !Number.isNaN(wanted[end + 1]!)) end++;
+    const amount = Math.max(...wanted.slice(i, end + 1));
+    if (end - i + 1 >= least && amount > 0) {
+      const ramp = Math.ceil((amount * Math.PI) / 2 / r.shiftGrade / r.pointSpacing);
+      for (let k = -ramp; k <= end - i + ramp; k++) {
+        const j = closed ? (((i + k) % n) + n) % n : i + k;
+        if (j < 0 || j >= n) continue;
+        const outside = Math.max(0, -k, k - (end - i)) / ramp;
+        // The ends of an open road are pinned to the road they join.
+        const pin = closed ? 1 : Math.min(1, j / ramp, (n - 1 - j) / ramp);
+        h[j] = h[j]! + sign * amount * pin * (0.5 + 0.5 * Math.cos(Math.min(1, outside) * Math.PI));
+      }
+    }
+    i = end;
+  }
 }
 
 function pack(line: Point[], heights: number[], closed: boolean): Float32Array {

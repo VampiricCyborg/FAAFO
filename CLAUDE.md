@@ -137,8 +137,15 @@ export interface SaveV1 {
   timeOfDay: number;
   settings: { quality: 'low' | 'medium' | 'high'; volume: number };
 }
-export function save(s: SaveV1): void;
-export function load(): SaveV1 | null;   // null on absent, corrupt or old
+// terrainVersion is TERRAIN_VERSION from config.ts. On a mismatch the car is put
+// back on the nearest road; seed, time and settings are kept.
+export interface SaveV2 extends Omit<SaveV1, 'version'> {
+  version: 2;
+  terrainVersion: number;
+  weather?: { kind: 'clear' | 'rain' | 'snow'; intensity: number };
+}
+export function save(s: SaveV2): void;
+export function load(): SaveV2 | null;   // reads V1 too; null on absent or corrupt
 ```
 
 The `sampleHeight` comment is the most important one in the file. Four separate systems query terrain height, and if any of them computes it independently — an agent will be tempted to, for speed — you get a car floating above the visible ground, or trees sunk into it, and the cause is extremely hard to find.

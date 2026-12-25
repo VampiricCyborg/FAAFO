@@ -37,7 +37,8 @@ self.onmessage = (event: MessageEvent<TerrainInit | TerrainRequest>) => {
   const data = buildTerrainData(cx, cz, lod);
   data.scatter = buildScatter(seed, cx, cz);
   const response: TerrainResponse = { cx, cz, lod, data, ms: performance.now() - start };
-  self.postMessage(response, {
-    transfer: [data.positions.buffer, data.normals.buffer, ...data.scatter.map((s) => s.buffer)],
-  });
+  const transfer = [data.positions.buffer, data.normals.buffer, data.biome.buffer, ...data.scatter.map((s) => s.buffer)];
+  if (data.index) transfer.push(data.index.buffer);
+  for (const tile of data.solid ?? []) if (tile) transfer.push(tile.buffer);
+  self.postMessage(response, { transfer });
 };

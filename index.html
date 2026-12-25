@@ -5,24 +5,72 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FAAFO</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
-      #game { display: block; width: 100vw; height: 100vh; }
-      #metrics {
-        position: fixed; top: 8px; left: 8px; margin: 0; padding: 8px 10px;
-        font: 12px/1.4 Consolas, monospace; color: #fff; background: rgb(0 0 0 / 65%);
-        pointer-events: none;
-      }
-      #tuning {
-        position: fixed; top: 8px; right: 8px; bottom: 8px; overflow-y: auto; padding: 8px 10px;
-        font: 12px/1.6 Consolas, monospace; color: #fff; background: rgb(0 0 0 / 75%);
-      }
-      #tuning label { display: flex; justify-content: space-between; gap: 12px; }
-      #tuning input { width: 80px; font: inherit; }
-    </style>
+    <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
     <canvas id="game"></canvas>
+
+    <div id="speedometer"><span id="speed">0</span> km/h</div>
+    <div id="clock">
+      <label>
+        Time of day
+        <input id="time" type="range" min="0" max="1" step="0.001" />
+      </label>
+      <label><input id="auto-time" type="checkbox" /> Let time pass</label>
+      <label>
+        Weather
+        <select id="weather">
+          <option value="clear">Clear</option>
+          <option value="rain">Rain</option>
+          <option value="snow">Snow</option>
+        </select>
+      </label>
+      <input id="weather-strength" type="range" min="0" max="1" step="0.01" value="0.6" aria-label="Weather strength" disabled />
+      <label><input id="auto-weather" type="checkbox" /> Let weather change</label>
+    </div>
+
+    <div id="notice" role="status" hidden></div>
+
+    <div id="wasted" role="alert" hidden>
+      <strong>WASTED</strong>
+      <span>Press T to resume</span>
+    </div>
+
+    <main id="menu">
+      <h1>FAAFO</h1>
+      <p id="loading">Building the mountains…</p>
+      <div id="title-actions" hidden>
+        <button id="continue">Continue</button>
+        <button id="new">New drive</button>
+      </div>
+      <div id="pause-actions" hidden>
+        <button id="resume">Resume</button>
+      </div>
+      <div id="settings">
+        <label>
+          Quality
+          <select id="quality">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <button id="sound">Sound off</button>
+        <label title="Travel by clicking the map, and never crash"><input id="creative" type="checkbox" /> Creative mode</label>
+      </div>
+      <dl>
+        <dt>W A S D / arrows</dt><dd>Drive</dd>
+        <dt>Space</dt><dd>Handbrake</dd>
+        <dt>Mouse drag</dt><dd>Look around</dd>
+        <dt>C</dt><dd>Hood view</dd>
+        <dt>R</dt><dd>Put the car back on its wheels</dd>
+        <dt>T</dt><dd>Return to the nearest road</dd>
+        <dt>E</dt><dd>Take a fixer’s contract</dd>
+        <dt>M</dt><dd>World map</dd>
+        <dt>Esc</dt><dd>Pause</dd>
+      </dl>
+    </main>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

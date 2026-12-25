@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { config } from '../config';
 import type { Vehicle } from '../vehicle/Vehicle';
-import { sampleHeight } from '../world/heightfield';
+import { boreFloor, floorUnder, inTunnel, sampleHeight } from '../world/heightfield';
 
 // Follows the car with critically damped springs, so it never overshoots.
-// Drag to orbit, C for the cockpit view.
+// Drag to orbit, C for the hood view.
 
 const forward = new THREE.Vector3();
 const target = new THREE.Vector3();
@@ -16,7 +16,7 @@ function wrap(angle: number): number {
 }
 
 export class ChaseCamera {
-  private cockpit = false;
+  private onHood = false;
   private started = false;
   private yaw = 0;
   private yawVelocity = 0;
@@ -41,7 +41,7 @@ export class ChaseCamera {
       this.sinceOrbit = 0;
     });
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyC' && !e.repeat && this.enabled) this.cockpit = !this.cockpit;
+      if (e.code === 'KeyC' && !e.repeat && this.enabled) this.onHood = !this.onHood;
     });
   }
 
@@ -98,8 +98,8 @@ export class ChaseCamera {
     this.lift = position.y + (liftError + k * dt) * decay;
     this.liftVelocity = (this.liftVelocity - w * k * dt) * decay;
 
-    if (this.cockpit) {
-      target.set(0, c.cockpitY, c.cockpitZ).applyQuaternion(quaternion).add(position);
+    if (this.onHood) {
+      target.set(0, c.hoodY, c.hoodZ).applyQuaternion(quaternion).add(position);
       this.camera.position.copy(target);
       look
         .set(Math.sin(this.orbitYaw), -this.orbitPitch, Math.cos(this.orbitYaw))
@@ -119,14 +119,15 @@ export class ChaseCamera {
       position.z - Math.cos(yaw) * Math.cos(pitch) * distance,
     );
 
+    if (inTunnel(position.x, position.y, position.z) || inTunnel(target.x, target.y, target.z)) this.stayInTunnel();
     // Rise over any terrain between the car and the camera.
     look.set(position.x, this.lift + c.lookHeight, position.z);
     for (let i = 1; i <= 4; i++) {
       const s = i / 4;
       const x = look.x + (target.x - look.x) * s;
       const z = look.z + (target.z - look.z) * s;
-      const floor = sampleHeight(x, z) + c.clearance;
       const line = look.y + (target.y - look.y) * s;
+      const floor = floorUnder(x, line, z) + c.clearance;
       if (line < floor) target.y += (floor - line) / s;
     }
 
@@ -134,5 +135,22 @@ export class ChaseCamera {
     look.addScaledVector(forward, this.speed * c.lookAhead);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(look);
+  }
+
+  /** Moves the camera towards the car until nothing but the bore is around it. */
+  private stayInTunnel(): void {
+    const roof = config.roads.boreHeight - 0.9;
+    let clear = 0;
+    for (let i = 1; i <= 12; i++) {
+      const s = i / 12;
+      const x = look.x + (target.x - look.x) * s;
+      const y = look.y + (target.y - look.y) * s;
+      const z = look.z + (target.z - look.z) * s;
+      if (Number.isNaN(boreFloor(x, z)) && sampleHeight(x, z) > y) break;
+      clear = s;
+    }
+    target.sub(look).multiplyScalar(clear).add(look);
+    const floor = boreFloor(target.x, target.z);
+    if (target.y > floor + roof) target.y = floor + roof; // never true for NaN
   }
 }

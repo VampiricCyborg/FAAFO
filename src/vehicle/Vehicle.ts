@@ -45,6 +45,11 @@ export class Vehicle {
   readonly wheelVisuals: THREE.Object3D[] = [];
   readonly body: RAPIER.RigidBody;
 
+  /** Share of dry grip left by the weather, set before each step. */
+  surfaceGrip = 1;
+  /** Multiplies the pull of the engine. */
+  enginePower = 1;
+
   private readonly prevPosition = new THREE.Vector3();
   private readonly prevRotation = new THREE.Quaternion();
   private readonly wheels: Wheel[] = [];
@@ -52,6 +57,9 @@ export class Vehicle {
   private prevSteerAngle = 0;
   private grounded = 0;
   private forwardSpeed = 0;
+  private sliding = 0;
+  private readonly prevVelocity = new THREE.Vector3();
+  private lastImpact = 0;
 
   constructor(world: RAPIER.World) {
     const v = config.vehicle;
@@ -95,7 +103,22 @@ export class Vehicle {
     return this.grounded;
   }
 
-  /** Pushes mass and damping into Rapier. Call after editing those values. */
+  /** 0..1: how many of the tyres are sliding, for sound. */
+  get skid(): number {
+    return this.sliding;
+  }
+
+  /** Speed gained or lost in the last physics step, in m/s: large only when the body hits something. */
+  get impact(): number {
+    return this.lastImpact;
+  }
+
+  /** 1 upright, 0 on its side, -1 on its roof. */
+  get uprightness(): number {
+    return 1 - 2 * (this.rotation.x * this.rotation.x + this.rotation.z * this.rotation.z);
+  }
+
+  /** Pushes mass into Rapier. Call after editing those values. */
   applyTuning(): void {
     const v = config.vehicle;
     const m = v.mass / 3;
@@ -113,7 +136,6 @@ export class Vehicle {
       { x: 0, y: 0, z: 0, w: 1 },
       true,
     );
-    this.body.setAngularDamping(v.angularDamping);
   }
 
   step(input: VehicleInputState, world: RAPIER.World, dt: number): void {
@@ -125,6 +147,7 @@ export class Vehicle {
     this.body.translation(this.position);
     this.body.rotation(quat);
     this.body.linvel(linear);
+    this.prevVelocity.copy(linear);
     this.body.angvel(angular);
     this.body.worldCom(centre);
     up.set(0, 1, 0).applyQuaternion(quat);
@@ -139,12 +162,12 @@ export class Vehicle {
     let brake = 0;
     if (input.throttle > 0) {
       if (speed < -1) brake = input.throttle;
-      else engine = input.throttle * (v.engineForce * (1 - (Math.max(0, speed) / top) ** 3) + drag);
+      else engine = input.throttle * (v.engineForce * this.enginePower * this.surfaceGrip * (1 - (Math.max(0, speed) / top) ** 3) + drag);
     }
     if (input.brake > 0) {
       if (speed > 1) brake = input.brake;
       else if (input.throttle === 0) {
-        engine = -input.brake * v.reverseForce * Math.max(0, 1 + speed / v.reverseSpeed);
+        engine = -input.brake * v.reverseForce * this.surfaceGrip * Math.max(0, 1 + speed / v.reverseSpeed);
       }
     }
     const coasting = input.throttle === 0 && input.brake === 0;
@@ -153,7 +176,7 @@ export class Vehicle {
     const parked = slow && (coasting || input.handbrake);
 
     // At speed, allow only as much lock as the tyres can use.
-    const grip = Math.atan((v.wheelbase * v.tyreGrip * GRAVITY) / Math.max(1, speed * speed));
+    const grip = Math.atan((v.wheelbase * v.steerGrip * this.surfaceGrip * GRAVITY) / Math.max(1, speed * speed));
     this.steerAngle = input.steer * Math.min(v.maxSteer, grip + v.steerSlip);
 
     // Forces, not impulses: Rapier then spreads them over its substeps exactly
@@ -165,6 +188,7 @@ export class Vehicle {
 
     const reach = v.suspensionLength + v.wheelRadius;
     this.grounded = 0;
+    let sliding = 0;
     for (const wheel of this.wheels) {
       wheel.prevLength = wheel.length;
       wheel.prevSpin = wheel.spin;
@@ -244,9 +268,10 @@ export class Vehicle {
       }
 
       // Friction circle: braking, driving and cornering share the same grip.
-      const limit = load * v.tyreGrip * (locked && !slow ? v.handbrakeGrip : 1);
+      const limit = load * v.tyreGrip * this.surfaceGrip * (locked && !slow ? v.handbrakeGrip : 1);
       const total = Math.hypot(forceLong, forceSide);
       if (total > limit) {
+        if (!slow) sliding += 0.25;
         const scale = limit / total;
         forceLong *= scale;
         forceSide *= scale;
@@ -269,6 +294,22 @@ export class Vehicle {
       force.copy(forward).multiplyScalar(forceLong).addScaledVector(side, forceSide);
       this.body.addForceAtPoint(force, contact, true);
     }
+    this.sliding = sliding;
+
+    const airborne = this.grounded === 0;
+    const wild = (linear.length() * 3.6 - v.airCalmKmh) / (v.airWildKmh - v.airCalmKmh);
+    const calm = 1 - Math.max(0, Math.min(1, wild));
+    this.body.setAngularDamping(airborne ? v.airAngularDamping * calm : v.angularDamping);
+    if (airborne) {
+      force.set(-up.z, 0, up.x).multiplyScalar(v.airLevelling * calm); // up x world up
+      this.body.addTorque(force, true);
+    }
+  }
+
+  /** Stops the car short, keeping this share of its speed. */
+  loseSpeed(kept: number): void {
+    this.body.linvel(linear);
+    this.body.setLinvel(linear.multiplyScalar(kept), true);
   }
 
   /** Reads the result of the physics step. Call straight after world.step(). */
@@ -278,6 +319,7 @@ export class Vehicle {
     this.body.linvel(linear);
     chassisForward.set(0, 0, 1).applyQuaternion(this.rotation);
     this.forwardSpeed = linear.dot(chassisForward);
+    this.lastImpact = linear.distanceTo(this.prevVelocity);
   }
 
   syncVisuals(alpha: number): void {
