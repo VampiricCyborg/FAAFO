@@ -53,12 +53,33 @@ export const config = {
     hillGain: 0.4,
     hillHeight: 5,
     slopeEpsilon: 1,
+    // Cliffs: steep ground is cut into flat benches with near-vertical faces between.
+    cliffSlopeThreshold: 0.62, // radians, where terraces start to appear
+    cliffSlopeBand: 0.25, // and how much steeper they are complete
+    cliffSlopeStep: 10, // metres over which steepness is judged
+    terraceHeight: 22,
+    terraceFace: 0.3, // share of each step taken by its face; never 0, which would be vertical
+    terraceWander: 9, // metres the levels rise and fall, so benches are not ruled lines
+    terraceStrength: 0.85,
+    // Canyons: long winding channels through the lower country.
+    canyonWavelength: 1500,
+    canyonWarpWavelength: 420,
+    canyonWarp: 70,
+    canyonDepth: 42,
+    canyonFloorShare: 0.75, // of the broad land height, before the depth is taken off
+    canyonFloorHalf: 24, // metres from the centre line to the foot of the wall
+    canyonWall: 30, // metres over which the wall rises
+    canyonMinGradient: 0.35, // keeps junctions, where the mask is level, from spreading
+    canyonRangeLow: 0.25, // canyons fade out as the mountains rise
+    canyonRangeHigh: 0.7,
+    maxRoadGradient: 0.18,
   },
   roads: {
     regionHalf: 2000, // roads exist within this distance of the origin
     halfWidth: 4,
     shoulder: 3, // flat ground beside the road
     falloff: 28, // over which terrain returns to its natural height
+    canyonFalloff: 60, // the same where a road crosses a canyon: a wide ramp
     loopNodes: 6,
     loopRadius: 1250,
     nodeSearch: 220,

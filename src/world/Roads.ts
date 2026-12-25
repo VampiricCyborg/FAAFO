@@ -9,6 +9,7 @@ export interface RoadData {
 export interface RoadHit {
   distance: number; // metres to the nearest centre line
   height: number; // road height there, blended where roads run close together
+  falloff: number; // metres over which the ground returns to its natural height
 }
 
 /** A point on a centre line and the direction of the road there, not normalised. */
@@ -43,25 +44,42 @@ export function nearestRoadPoint(data: RoadData, wx: number, wz: number): RoadPo
   return point;
 }
 
-const { regionHalf, halfWidth, shoulder, falloff } = config.roads;
+const { regionHalf, halfWidth, shoulder, falloff, canyonFalloff } = config.roads;
 const CELL = 32;
-const REACH = halfWidth + shoulder + falloff;
+const REACH = halfWidth + shoulder + Math.max(falloff, canyonFalloff);
 const GRID_HALF = regionHalf + 128;
 const GRID = Math.ceil((GRID_HALF * 2) / CELL);
 
-const hit: RoadHit = { distance: Infinity, height: 0 };
+const hit: RoadHit = { distance: Infinity, height: 0, falloff };
+
+/** Falloff at each point of a line, wider near canyons and eased along the road. */
+function rampFalloffs(line: Float32Array, canyonAt: (wx: number, wz: number) => number): number[] {
+  const inside: number[] = [];
+  for (let i = 0; i < line.length; i += 3) inside.push(canyonAt(line[i]!, line[i + 2]!));
+  const ease = Math.ceil(canyonFalloff / config.roads.pointSpacing);
+  return inside.map((_, i) => {
+    let most = 0;
+    for (let k = -ease; k <= ease; k++) {
+      most = Math.max(most, (inside[i + k] ?? 0) * (1 - Math.abs(k) / (ease + 1)));
+    }
+    return falloff + (canyonFalloff - falloff) * most;
+  });
+}
 
 /** Distance and height queries against the road network. */
 export class Roads {
   private readonly cells: (number[] | undefined)[] = new Array(GRID * GRID);
-  // Segments, flattened: x0, y0, z0, x1, y1, z1.
+  // Segments, flattened: x0, y0, z0, x1, y1, z1, then the falloff at each end.
   private readonly segments: number[] = [];
 
-  constructor(readonly data: RoadData) {
+  /** `canyonAt` is 0..1: roads carve wide ramps where they cross canyons. */
+  constructor(readonly data: RoadData, canyonAt: (wx: number, wz: number) => number) {
     for (const line of data.polylines) {
+      const falloffs = rampFalloffs(line, canyonAt);
       for (let i = 0; i + 5 < line.length; i += 3) {
         const index = this.segments.length;
         for (let k = 0; k < 6; k++) this.segments.push(line[i + k]!);
+        this.segments.push(falloffs[i / 3]!, falloffs[i / 3 + 1]!);
         const x0 = this.cellOf(Math.min(line[i]!, line[i + 3]!) - REACH);
         const x1 = this.cellOf(Math.max(line[i]!, line[i + 3]!) + REACH);
         const z0 = this.cellOf(Math.min(line[i + 2]!, line[i + 5]!) - REACH);
@@ -80,13 +98,14 @@ export class Roads {
 
   /** How strongly the road shapes the terrain here: 1 on the road, 0 out of reach. */
   influence(wx: number, wz: number): number {
-    return this.weight(this.query(wx, wz).distance);
+    const { distance, falloff: reach } = this.query(wx, wz);
+    return this.weight(distance, reach);
   }
 
   /** Bends a natural terrain height towards the road. */
   flatten(wx: number, wz: number, height: number): number {
-    const { distance, height: roadHeight } = this.query(wx, wz);
-    const w = this.weight(distance);
+    const { distance, height: roadHeight, falloff: reach } = this.query(wx, wz);
+    const w = this.weight(distance, reach);
     return w === 0 ? height : height + (roadHeight - height) * w;
   }
 
@@ -102,8 +121,8 @@ export class Roads {
     });
   }
 
-  private weight(distance: number): number {
-    const k = 1 - (distance - halfWidth - shoulder) / falloff;
+  private weight(distance: number, reach: number): number {
+    const k = 1 - (distance - halfWidth - shoulder) / reach;
     if (k <= 0) return 0;
     if (k >= 1) return 1;
     return k * k * (3 - 2 * k);
@@ -117,6 +136,7 @@ export class Roads {
   private query(wx: number, wz: number): RoadHit {
     hit.distance = Infinity;
     hit.height = 0;
+    hit.falloff = falloff;
     if (Math.abs(wx) >= GRID_HALF || Math.abs(wz) >= GRID_HALF) return hit;
     const cell = this.cells[this.cellOf(wz) * GRID + this.cellOf(wx)];
     if (!cell) return hit;
@@ -127,6 +147,7 @@ export class Roads {
     let nearest = Infinity;
     let total = 0;
     let sum = 0;
+    let falloffs = 0;
     for (const i of cell) {
       const ax = s[i]!;
       const az = s[i + 2]!;
@@ -143,9 +164,11 @@ export class Roads {
       const w = 1 / (d2 + 1) ** 3;
       total += w;
       sum += w * (s[i + 1]! + (s[i + 4]! - s[i + 1]!) * t);
+      falloffs += w * (s[i + 6]! + (s[i + 7]! - s[i + 6]!) * t);
     }
     hit.distance = Math.sqrt(nearest);
     hit.height = sum / total;
+    hit.falloff = falloffs / total;
     return hit;
   }
 }
