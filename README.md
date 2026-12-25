@@ -15,7 +15,7 @@ Built with TypeScript, three.js and Rapier. No framework and no game engine.
 | | |
 | --- | --- |
 | ![Kessler Null at night, seen from the desert](docs/city-night.jpg) Kessler Null at night | ![A city street in the rain, under neon signs](docs/city-street.jpg) Its streets in the rain |
-| ![The road through the desert, below a red cliff](docs/desert.jpg) Desert | ![Driving through a pine forest below snowy peaks](docs/forest-road.jpg) Pine forest |
+| ![The road through the desert, below a red cliff](docs/desert.jpg) Desert | ![A mountain road between pine trees](docs/forest-road.jpg) Pine mountains |
 | ![A curved bridge over a river valley](docs/river-bridge.jpg) River bridge | ![A mountain road in snowfall](docs/snow.jpg) Snowfall |
 | ![A canyon road leading into a tunnel](docs/tunnel.jpg) Canyon and tunnel | ![The road to the city at sunset](docs/dusk.jpg) The city road at dusk |
 
