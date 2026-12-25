@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.local
 .env*
+
+# Local planning and agent notes
+/FAAFO.md
+/CLAUDE.md
