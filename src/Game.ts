@@ -12,6 +12,7 @@ import { createRenderer, handleResize } from './render/renderer';
 import { Sky } from './render/sky';
 import { load, save, terrainChanged, type Quality } from './save/save';
 import { Hud } from './ui/hud';
+import { MapTiles } from './ui/mapTiles';
 import { Minimap } from './ui/minimap';
 import { createTuningPanel } from './ui/tuning';
 import { WorldMap } from './ui/worldMap';
@@ -125,8 +126,9 @@ export class Game {
     });
     window.addEventListener('pagehide', () => this.saveNow());
 
-    this.minimap = new Minimap(this.roads);
-    this.worldMap = new WorldMap(seed, this.roads, (x, z) => this.travelTo(x, z), (on) => this.hud.setCreative(on));
+    const tiles = new MapTiles(seed, this.roads);
+    this.minimap = new Minimap(this.roads, tiles);
+    this.worldMap = new WorldMap(this.roads, tiles, (x, z) => this.travelTo(x, z), (on) => this.hud.setCreative(on));
     this.hud = new Hud({
       onNew: () => {
         this.spawn();
@@ -248,7 +250,7 @@ export class Game {
     this.hud.setSpeed(this.vehicle.speedKmh);
     const mapStart = performance.now();
     scratch.set(0, 0, 1).applyQuaternion(this.vehicle.visual.quaternion);
-    this.minimap.update(position.x, position.z, Math.atan2(scratch.x, scratch.z));
+    this.minimap.update(position.x, position.z, Math.atan2(scratch.x, scratch.z), delta);
     this.metrics.mark('minimap', performance.now() - mapStart);
 
     this.renderer.render(this.scene, this.camera);

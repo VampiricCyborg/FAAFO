@@ -384,6 +384,10 @@ export const config = {
   minimap: {
     size: 180, // pixels
     range: 420, // metres from the middle to the edge
+    minRange: 150,
+    maxRange: 2500,
+    holdSeconds: 3, // after dragging, before it goes back to the car
+    returnSeconds: 0.35,
   },
   // The full-screen map, opened with M.
   worldMap: {

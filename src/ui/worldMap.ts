@@ -1,11 +1,6 @@
 import { config } from '../config';
-import type { MapInit, MapRequest, MapResponse } from '../workers/map.worker';
 import type { RoadData } from '../world/Roads';
-
-interface Tile {
-  image: ImageBitmap;
-  used: number; // draw count when last shown, for dropping old tiles
-}
+import type { MapTiles, Tile } from './mapTiles';
 
 export interface MapCar {
   x: number;
@@ -21,11 +16,6 @@ export class WorldMap {
   private readonly travelButton = document.createElement('button');
   private readonly g: CanvasRenderingContext2D;
   private readonly roads = new Path2D();
-  private readonly tiles = new Map<string, Tile>();
-  private readonly asked = new Set<string>();
-  private readonly workers: Worker[] = [];
-  private nextWorker = 0;
-  private draws = 0;
   private queued = false;
   private centreX = 0;
   private centreZ = 0;
@@ -35,8 +25,8 @@ export class WorldMap {
   private dragged = 0;
 
   constructor(
-    private readonly seed: number,
-    private readonly roadData: RoadData,
+    roadData: RoadData,
+    private readonly tiles: MapTiles,
     private readonly onTravel: (x: number, z: number) => void,
     private readonly onCreative: (on: boolean) => void,
   ) {
@@ -62,6 +52,8 @@ export class WorldMap {
       this.roads.moveTo(line[0]!, line[2]!);
       for (let i = 3; i < line.length; i += 3) this.roads.lineTo(line[i]!, line[i + 2]!);
     }
+
+    tiles.onArrive = () => this.redraw();
 
     this.canvas.addEventListener('pointerdown', (e) => {
       this.canvas.setPointerCapture(e.pointerId);
@@ -122,7 +114,7 @@ export class WorldMap {
     this.car = car;
     this.setCreative(creative);
     this.root.hidden = false;
-    if (this.workers.length === 0) this.startWorkers();
+    this.tiles.startWorkers(config.worldMap.maxWorkers);
     this.centreOnCar();
   }
 
@@ -141,28 +133,6 @@ export class WorldMap {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
-  private startWorkers(): void {
-    const init: MapInit = { seed: this.seed, roads: this.roadData };
-    const count = Math.max(1, Math.min(config.worldMap.maxWorkers, navigator.hardwareConcurrency >> 1));
-    for (let i = 0; i < count; i++) {
-      const worker = new Worker(new URL('../workers/map.worker.ts', import.meta.url), {
-        type: 'module',
-      });
-      worker.postMessage(init);
-      worker.onmessage = (event: MessageEvent<MapResponse>) => {
-        const { level, tx, tz, image } = event.data;
-        const key = `${level}/${tx}/${tz}`;
-        this.asked.delete(key);
-        this.tiles.set(key, { image, used: this.draws });
-        this.redraw();
-      };
-      worker.onerror = (event) => {
-        throw new Error(`Map worker failed: ${event.message}`);
-      };
-      this.workers.push(worker);
-    }
-  }
-
   private centreOnCar(): void {
     this.centreX = this.car.x;
     this.centreZ = this.car.z;
@@ -179,7 +149,7 @@ export class WorldMap {
   }
 
   private draw(): void {
-    const { tilePixels, minLevel, maxLevel, maxTiles } = config.worldMap;
+    const { minLevel, maxLevel } = config.worldMap;
     const { g, canvas } = this;
     const ratio = Math.min(2, devicePixelRatio);
     const width = Math.round(innerWidth * ratio);
@@ -188,7 +158,6 @@ export class WorldMap {
       canvas.width = width;
       canvas.height = height;
     }
-    this.draws++;
     const scale = ratio / this.metresPerPixel; // canvas pixels per metre
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#26352c';
@@ -202,32 +171,15 @@ export class WorldMap {
     for (let l = maxLevel; l >= minLevel - 1; l--) {
       const shown = l < minLevel ? level : l;
       if (l === level) continue;
-      for (const [key, tile] of this.tiles) {
-        if (key.startsWith(`${shown}/`)) this.drawTile(key, tile, left, top, scale, width, height);
+      for (const tile of this.tiles.tiles.values()) {
+        if (tile.level === shown) this.drawTile(tile, left, top, scale, width, height);
       }
     }
     // A rough view of everything comes first, and is quick.
-    const missing: (MapRequest & { distance: number })[] = [];
-    for (const l of new Set([Math.min(maxLevel, level + 2), level])) {
-      const span = tilePixels * 2 ** l;
-      for (let tz = Math.floor(top / span); tz * span < top + height / scale; tz++) {
-        for (let tx = Math.floor(left / span); tx * span < left + width / scale; tx++) {
-          const key = `${l}/${tx}/${tz}`;
-          if (this.tiles.has(key) || this.asked.has(key)) continue;
-          const distance = Math.hypot((tx + 0.5) * span - this.centreX, (tz + 0.5) * span - this.centreZ);
-          missing.push({ level: l, tx, tz, distance });
-        }
-      }
-    }
-    // Ask for a few at a time, nearest first, so panning away drops the rest.
-    missing.sort((a, b) => b.level - a.level || a.distance - b.distance);
-    for (const { level: l, tx, tz } of missing) {
-      if (this.asked.size >= config.worldMap.maxInFlight * this.workers.length) break;
-      this.asked.add(`${l}/${tx}/${tz}`);
-      const request: MapRequest = { level: l, tx, tz };
-      this.workers[this.nextWorker++ % this.workers.length]!.postMessage(request);
-    }
-    if (this.tiles.size > maxTiles) this.dropOldTiles();
+    const right = left + width / scale;
+    const bottom = top + height / scale;
+    this.tiles.request(Math.min(maxLevel, level + 2), left, top, right, bottom);
+    this.tiles.request(level, left, top, right, bottom);
 
     g.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
     g.lineJoin = 'round';
@@ -257,9 +209,9 @@ export class WorldMap {
   }
 
   private drawTile(
-    key: string, tile: Tile, left: number, top: number, scale: number, width: number, height: number,
+    tile: Tile, left: number, top: number, scale: number, width: number, height: number,
   ): void {
-    const [level, tx, tz] = key.split('/').map(Number) as [number, number, number];
+    const { level, tx, tz } = tile;
     const span = config.worldMap.tilePixels * 2 ** level;
     // Whole pixels, or hairline gaps show between tiles.
     const x0 = Math.round((tx * span - left) * scale);
@@ -267,16 +219,7 @@ export class WorldMap {
     const x1 = Math.round(((tx + 1) * span - left) * scale);
     const y1 = Math.round(((tz + 1) * span - top) * scale);
     if (x1 <= 0 || y1 <= 0 || x0 >= width || y0 >= height) return;
-    tile.used = this.draws;
+    tile.used = performance.now();
     this.g.drawImage(tile.image, x0, y0, x1 - x0, y1 - y0);
-  }
-
-  private dropOldTiles(): void {
-    const oldest = [...this.tiles].sort((a, b) => a[1].used - b[1].used);
-    for (const [key, tile] of oldest.slice(0, oldest.length - config.worldMap.maxTiles)) {
-      if (tile.used === this.draws) break; // on screen now
-      tile.image.close();
-      this.tiles.delete(key);
-    }
   }
 }

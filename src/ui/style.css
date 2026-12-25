@@ -7,7 +7,11 @@ body { font: 15px/1.5 system-ui, sans-serif; color: #fff; }
 #speedometer, #clock, #minimap { position: fixed; bottom: 20px; }
 #speedometer { right: 28px; font-size: 18px; text-shadow: 0 1px 6px rgb(0 0 0 / 60%); }
 #speed { font-size: 56px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
-#minimap { left: 20px; border-radius: 50%; background: rgb(20 28 34 / 55%); }
+#minimap {
+  left: 20px; border-radius: 50%; background: #26352c; cursor: grab; touch-action: none;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 45%), 0 2px 10px rgb(0 0 0 / 45%);
+}
+#minimap:active { cursor: grabbing; }
 #clock {
   left: 50%; transform: translateX(-50%); display: flex; gap: 20px; padding: 6px 16px;
   border-radius: 8px; background: rgb(20 28 34 / 55%);
