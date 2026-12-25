@@ -106,6 +106,11 @@ export class Hud {
     return this.creativeBox.checked;
   }
 
+  setCreative(on: boolean): void {
+    this.creativeBox.checked = on;
+    this.creativeBox.dispatchEvent(new Event('change')); // remembered as if clicked
+  }
+
   showWasted(on: boolean): void {
     this.wasted.hidden = !on;
     document.body.classList.toggle('wasted', on);

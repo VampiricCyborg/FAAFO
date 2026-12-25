@@ -123,7 +123,7 @@ export class Game {
     window.addEventListener('pagehide', () => this.saveNow());
 
     this.minimap = new Minimap(this.roads);
-    this.worldMap = new WorldMap(seed, this.roads, (x, z) => this.travelTo(x, z));
+    this.worldMap = new WorldMap(seed, this.roads, (x, z) => this.travelTo(x, z), (on) => this.hud.setCreative(on));
     this.hud = new Hud({
       onNew: () => {
         this.spawn();

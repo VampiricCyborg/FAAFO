@@ -18,6 +18,7 @@ export class WorldMap {
   private readonly root = document.createElement('div');
   private readonly canvas = document.createElement('canvas');
   private readonly hint = document.createElement('p');
+  private readonly travelButton = document.createElement('button');
   private readonly g: CanvasRenderingContext2D;
   private readonly roads = new Path2D();
   private readonly tiles = new Map<string, Tile>();
@@ -37,6 +38,7 @@ export class WorldMap {
     private readonly seed: number,
     private readonly roadData: RoadData,
     private readonly onTravel: (x: number, z: number) => void,
+    private readonly onCreative: (on: boolean) => void,
   ) {
     this.root.id = 'world-map';
     this.root.hidden = true;
@@ -48,7 +50,11 @@ export class WorldMap {
     const close = document.createElement('button');
     close.textContent = 'Close map';
     close.addEventListener('click', () => this.close());
-    bar.append(this.hint, find, close);
+    this.travelButton.addEventListener('click', () => {
+      this.onCreative(!this.creative);
+      this.setCreative(!this.creative);
+    });
+    bar.append(this.hint, this.travelButton, find, close);
     this.root.append(this.canvas, bar);
     document.body.append(this.root);
 
@@ -69,7 +75,12 @@ export class WorldMap {
       this.redraw();
     });
     this.canvas.addEventListener('click', (e) => {
-      if (!this.creative || this.dragged > config.worldMap.clickSlack) return;
+      if (this.dragged > config.worldMap.clickSlack) return;
+      if (!this.creative) {
+        this.hint.textContent = 'To travel there, turn on creative mode first.';
+        this.travelButton.focus();
+        return;
+      }
       const x = this.centreX + (e.clientX - innerWidth / 2) * this.metresPerPixel;
       const z = this.centreZ + (e.clientY - innerHeight / 2) * this.metresPerPixel;
       this.close();
@@ -109,13 +120,19 @@ export class WorldMap {
 
   open(car: MapCar, creative: boolean): void {
     this.car = car;
-    this.creative = creative;
-    this.hint.textContent = creative
-      ? 'Drag to move, scroll to zoom, click to travel'
-      : 'Drag to move, scroll to zoom. Creative mode lets you travel by clicking.';
+    this.setCreative(creative);
     this.root.hidden = false;
     if (this.workers.length === 0) this.startWorkers();
     this.centreOnCar();
+  }
+
+  private setCreative(on: boolean): void {
+    this.creative = on;
+    this.canvas.style.cursor = on ? 'crosshair' : '';
+    this.travelButton.textContent = on ? 'Turn off creative mode' : 'Turn on creative mode';
+    this.hint.textContent = on
+      ? 'Click anywhere to travel there. Drag to move, scroll to zoom.'
+      : 'Drag to move, scroll to zoom. Creative mode lets you travel by clicking.';
   }
 
   close(): void {
