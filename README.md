@@ -25,6 +25,7 @@ npm run build    # type-check and build to dist/
 | Mouse drag | Look around |
 | C | Hood view |
 | R | Put the car back on its wheels |
+| T | Return to the nearest road |
 | Esc | Pause |
 | F3 | Performance numbers |
 | F4 | Tune the car live |

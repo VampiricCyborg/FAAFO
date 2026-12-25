@@ -95,6 +95,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.repeat || !this.playing) return;
       if (e.code === 'KeyR') this.recover();
+      if (e.code === 'KeyT') this.returnToRoad();
       if (e.code === 'KeyG') this.toggleFlying();
       if (e.code === 'F6') {
         e.preventDefault();
@@ -261,6 +262,40 @@ export class Game {
       position.z,
     );
     this.vehicle.resetTo(scratch, heading);
+    this.chaseCamera.snap();
+  }
+
+  /** Puts the car on the nearest point of any road, facing the way it was mostly heading. */
+  private returnToRoad(): void {
+    const { position, rotation } = this.vehicle;
+    let nearest = Infinity;
+    let x = 0;
+    let z = 0;
+    let alongX = 0;
+    let alongZ = 0;
+    for (const line of this.roads.polylines) {
+      for (let i = 0; i + 5 < line.length; i += 3) {
+        const ax = line[i]!;
+        const az = line[i + 2]!;
+        const dx = line[i + 3]! - ax;
+        const dz = line[i + 5]! - az;
+        const along = ((position.x - ax) * dx + (position.z - az) * dz) / (dx * dx + dz * dz || 1);
+        const t = Math.max(0, Math.min(1, along));
+        const px = ax + dx * t;
+        const pz = az + dz * t;
+        const distance = Math.hypot(position.x - px, position.z - pz);
+        if (distance >= nearest) continue;
+        nearest = distance;
+        x = px;
+        z = pz;
+        alongX = dx;
+        alongZ = dz;
+      }
+    }
+    scratch.set(0, 0, 1).applyQuaternion(rotation);
+    const way = scratch.x * alongX + scratch.z * alongZ < 0 ? -1 : 1;
+    scratch.set(x, sampleHeight(x, z) + config.vehicle.spawnHeight, z);
+    this.vehicle.resetTo(scratch, Math.atan2(alongX * way, alongZ * way));
     this.chaseCamera.snap();
   }
 
