@@ -1,5 +1,6 @@
 import { config } from '../config';
 import { sampleHeight } from './heightfield';
+import type { ScatterData } from './Scatter';
 
 export type Lod = 0 | 1;
 
@@ -12,6 +13,7 @@ export interface TerrainData {
   normals: Float32Array<ArrayBuffer>;
   minY: number;
   maxY: number;
+  scatter: ScatterData;
 }
 
 /** Grid vertex index of the k-th step around the chunk's border. */
@@ -30,7 +32,7 @@ export function borderVertex(segments: number, k: number): number {
   }
 }
 
-/** Pure function of the seed and chunk coordinates. Runs in the terrain worker. */
+/** The terrain only; the worker adds scatter. Pure function of the seed and chunk coordinates. Runs in the terrain worker. */
 export function buildTerrainData(cx: number, cz: number, lod: Lod): TerrainData {
   const { size, normalEpsilon: e, skirtDepth } = config.chunk;
   const segments = config.chunk.segments[lod]!;
@@ -93,5 +95,5 @@ export function buildTerrainData(cx: number, cz: number, lod: Lod): TerrainData 
     }
     positions[o + 1]! -= skirtDepth;
   }
-  return { positions, normals, minY: minY - skirtDepth, maxY };
+  return { positions, normals, minY: minY - skirtDepth, maxY, scatter: [] };
 }

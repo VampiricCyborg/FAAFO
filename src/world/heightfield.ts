@@ -1,6 +1,7 @@
 import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
 import { config } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
+import { Roads, type RoadData } from './Roads';
 
 // The single source of truth for terrain height. World coordinates only.
 
@@ -11,13 +12,15 @@ let warpZ: NoiseFunction2D;
 let range: NoiseFunction2D;
 let ridge: NoiseFunction2D;
 let hills: NoiseFunction2D;
+let roads: Roads | null = null;
 
 function noiseLayer(seed: number, layer: number): NoiseFunction2D {
   return createNoise2D(mulberry32(hashCoords(seed, layer, 0)));
 }
 
 /** Must run once per realm (main thread and worker) before any height query. */
-export function initHeightfield(seed: number): void {
+export function initHeightfield(seed: number, roadData?: RoadData): void {
+  roads = roadData ? new Roads(roadData) : null;
   warpX = noiseLayer(seed, 1);
   warpZ = noiseLayer(seed, 2);
   range = noiseLayer(seed, 3);
@@ -82,7 +85,13 @@ export function baseHeight(wx: number, wz: number): number {
 }
 
 export function sampleHeight(wx: number, wz: number): number {
-  return baseHeight(wx, wz);
+  const height = baseHeight(wx, wz);
+  return roads ? roads.flatten(wx, wz, height) : height;
+}
+
+/** Metres to the nearest road centre line, or Infinity when none is close. */
+export function roadDistance(wx: number, wz: number): number {
+  return roads ? roads.nearestDistance(wx, wz) : Infinity;
 }
 
 /** Steepness in radians. */

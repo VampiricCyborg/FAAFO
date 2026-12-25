@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { config } from '../config';
 import { terrainMaterial } from '../render/materials';
+import { scatterGeometries, scatterMaterial } from '../render/scatterAssets';
 import { borderVertex, type Lod, type TerrainData } from './terrainData';
 
 export interface ChunkKey {
@@ -51,6 +52,7 @@ export class Chunk {
   readonly lod: Lod;
   mesh: THREE.Mesh | null = null;
   collider: RAPIER.Collider | null = null;
+  private readonly scatter: THREE.InstancedMesh[] = [];
 
   constructor(cx: number, cz: number, lod: Lod) {
     this.key = { cx, cz };
@@ -75,6 +77,30 @@ export class Chunk {
     this.mesh.position.set(this.key.cx * size, 0, this.key.cz * size);
     this.mesh.matrixAutoUpdate = false;
     this.mesh.updateMatrix();
+    this.mesh.receiveShadow = true;
+
+    data.scatter.forEach((matrices, type) => {
+      if (matrices.length === 0) return;
+      const mesh = new THREE.InstancedMesh(scatterGeometries[type], scatterMaterial, 0);
+      mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
+      mesh.boundingSphere = geometry.boundingSphere!.clone();
+      mesh.boundingSphere.radius += config.scatter.maxHeight;
+      mesh.matrixAutoUpdate = false;
+      mesh.receiveShadow = true;
+      this.scatter.push(mesh);
+      this.mesh!.add(mesh);
+    });
+  }
+
+  /** Thins trees and rocks with distance. Their order is random, so any prefix is even. */
+  setRing(ring: number): void {
+    const s = config.scatter;
+    const share = (s.densityByRing[ring] ?? 0) * s.density;
+    for (const mesh of this.scatter) {
+      mesh.count = Math.ceil((mesh.instanceMatrix.count * share) - 1e-6);
+      mesh.visible = mesh.count > 0;
+      mesh.castShadow = ring <= s.shadowRings;
+    }
   }
 
   /** Physics terrain with the same vertices and triangles as the mesh. */
@@ -109,11 +135,12 @@ export class Chunk {
     this.collider = null;
   }
 
-  /** Remove the collider first. Frees the geometry. Materials are shared and stay alive. */
+  /** Remove the collider first. Shared geometry and materials stay alive. */
   dispose(): void {
     if (!this.mesh) return;
     this.mesh.removeFromParent();
-    // Detach first: disposing would delete the index buffer other chunks use.
+    // Detach the index first: disposing would delete the index buffer other chunks use.
+    for (const mesh of this.scatter) mesh.dispose();
     this.mesh.geometry.setIndex(null);
     this.mesh.geometry.dispose();
     this.mesh = null;

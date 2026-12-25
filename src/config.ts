@@ -7,14 +7,10 @@ export const config = {
   render: {
     maxPixelRatio: 2,
     exposure: 1,
-    clearColor: 0x9fb4c8,
-    terrainColor: 0x808080,
-    sunIntensity: 3,
-    fillIntensity: 0.5,
   },
   camera: {
     fov: 60,
-    near: 0.1,
+    near: 0.3,
     far: 2000,
   },
   world: {
@@ -25,7 +21,7 @@ export const config = {
     segments: [64, 32], // grid cells per side, by LOD
     normalEpsilon: 2, // same for every LOD, so lighting matches across them
     skirtDepth: 10, // hides cracks where two LODs meet
-    viewRadius: 5, // chunks, as a square ring
+    viewRadius: 8, // chunks, as a square ring
     lodRings: 3, // rings drawn at full detail
     maxInFlight: 4, // requests queued in the worker
     integrationsPerFrame: 1,
@@ -51,6 +47,89 @@ export const config = {
     hillGain: 0.4,
     hillHeight: 5,
     slopeEpsilon: 1,
+  },
+  roads: {
+    regionHalf: 2000, // roads exist within this distance of the origin
+    halfWidth: 4,
+    shoulder: 3, // flat ground beside the road
+    falloff: 28, // over which terrain returns to its natural height
+    loopNodes: 6,
+    loopRadius: 1250,
+    nodeSearch: 220,
+    crossRoadSpread: -0.2, // cosine: how directly opposite the cross road's ends are
+    gridStep: 20,
+    comfortGrade: 0.045, // grade at which a metre of road costs twice as much
+    separation: 80,
+    crossingPenalty: 40,
+    pointSpacing: 8,
+    smoothPasses: 12,
+    minRadius: 16,
+    bendRounds: 200,
+    heightPasses: 30,
+    finalHeightPasses: 6,
+    maxGrade: 0.14,
+    lift: 0.04, // road surface above the terrain it lies on
+    meshStep: 2,
+    pieceLength: 200,
+    textureLength: 16,
+  },
+  terrainMaterial: {
+    anisotropy: 4,
+    grassSize: 9, // metres covered by one repeat
+    rockSize: 14,
+    snowSize: 12,
+    grassTint: 0xd6ff70,
+    dryTint: 0xf2e08a,
+    rockTint: 0xc9bfb4,
+    snowTint: 0xf4f8ff,
+    snowLow: 150, // altitude where snow starts, and where it covers everything
+    snowHigh: 185,
+    rockSlopeLow: 0.5, // radians: grass below, rock above
+    rockSlopeHigh: 0.72,
+  },
+  scatter: {
+    // Share of instances drawn, by distance in chunks from the player.
+    densityByRing: [1, 1, 1, 0.8, 0.6, 0.4, 0.25],
+    density: 1,
+    maxHeight: 16, // tallest asset, for culling
+    shadowRings: 1,
+    forestWavelength: 420,
+    treelineBand: 60,
+    groups: [[0], [1, 2], [3, 4, 5]], // indices into assets
+    // Slopes in radians, altitudes and gaps in metres.
+    assets: [
+      { model: 'tree_pineTallA_detailed', attempts: 80, clumped: true, scaleMin: 5, scaleMax: 9, maxSlope: 0.55, maxAltitude: 165, roadGap: 4, sink: 0.03 },
+      { model: 'tree_pineRoundC', attempts: 90, clumped: true, scaleMin: 5, scaleMax: 8, maxSlope: 0.5, maxAltitude: 130, roadGap: 5, sink: 0.03 },
+      { model: 'tree_pineDefaultA', attempts: 90, clumped: true, scaleMin: 4, scaleMax: 8, maxSlope: 0.55, maxAltitude: 155, roadGap: 4, sink: 0.03 },
+      { model: 'rock_largeA', attempts: 22, clumped: false, scaleMin: 2, scaleMax: 5, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12 },
+      { model: 'rock_largeC', attempts: 22, clumped: false, scaleMin: 1.5, scaleMax: 4, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12 },
+      { model: 'rock_tallC', attempts: 16, clumped: false, scaleMin: 2, scaleMax: 5, maxSlope: 0.45, maxAltitude: 230, roadGap: 6, sink: 0.14 },
+    ],
+    // Colours for the models' materials, by name.
+    palette: {
+      leafsDark: 0x3f6b3a,
+      woodBarkDark: 0x5b4332,
+      dirt: 0x8d857c,
+      grass: 0x7d8f4e,
+      _defaultMat: 0x8d857c,
+    },
+  },
+  sky: {
+    startTime: 0.36,
+    fogDensity: 0.0017,
+    sunTilt: 0.35,
+    minLightElevation: 0.12, // keeps shadows finite at dawn and dusk
+    shadowHalf: 45, // metres around the car
+    shadowDistance: 150,
+    shadowMapSize: 2048,
+    // Blended by the sine of the sun's elevation.
+    looks: [
+      { elevation: -0.3, zenith: 0x05070f, horizon: 0x101827, sun: 0x8fa8d8, sunIntensity: 0.35, fillIntensity: 0.5 },
+      { elevation: -0.06, zenith: 0x1d2a4d, horizon: 0x7a5a5e, sun: 0xff8a4a, sunIntensity: 0.3, fillIntensity: 0.7 },
+      { elevation: 0.08, zenith: 0x3f659f, horizon: 0xf0a878, sun: 0xffa056, sunIntensity: 2.6, fillIntensity: 1 },
+      { elevation: 0.35, zenith: 0x3a7bc8, horizon: 0xc3d6e4, sun: 0xffe2b8, sunIntensity: 3.6, fillIntensity: 1.3 },
+      { elevation: 1, zenith: 0x2a6cc0, horizon: 0xb9d3e8, sun: 0xfff4e2, sunIntensity: 4, fillIntensity: 1.5 },
+    ],
   },
   physics: {
     gravity: -9.81,
@@ -114,9 +193,9 @@ export const config = {
     wheelInset: 0.125, // model units
   },
   chase: {
-    distance: 6.5,
+    distance: 7.5,
     distancePerSpeed: 0.05, // extra metres per m/s
-    height: 2.4,
+    height: 2.8,
     lookHeight: 1.1,
     lookAhead: 0.12, // seconds of travel
     positionTime: 0.12, // spring time constants, seconds

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { hashCoords, mulberry32 } from '../src/core/rng';
-import { initHeightfield, sampleHeight } from '../src/world/heightfield';
+import { initHeightfield, roadDistance, sampleHeight } from '../src/world/heightfield';
+import { generateRoads } from '../src/world/roadNetwork';
+import { buildScatter, initScatter } from '../src/world/Scatter';
 import { buildTerrainData } from '../src/world/terrainData';
 
 // Never weaken these. See "Determinism and testing" in FAAFO.md.
@@ -63,6 +65,66 @@ describe('chunk edges', () => {
       }
     },
   );
+});
+
+describe('roads', () => {
+  it('are identical for the same seed, and drivable', () => {
+    const first = generateRoads(config.world.seed);
+    initHeightfield(config.world.seed);
+    expect(generateRoads(config.world.seed)).toEqual(first);
+    for (const line of first.polylines) {
+      for (let i = 0; i + 5 < line.length; i += 3) {
+        const run = Math.hypot(line[i + 3]! - line[i]!, line[i + 5]! - line[i + 2]!);
+        expect(Math.abs(line[i + 4]! - line[i + 1]!) / run).toBeLessThan(config.roads.maxGrade * 1.2);
+      }
+    }
+  });
+
+  it('keep chunk edges matched where they flatten the terrain', () => {
+    const roads = generateRoads(config.world.seed);
+    initHeightfield(config.world.seed, roads);
+    const { size } = config.chunk;
+    const [x, , z] = roads.polylines[0]!;
+    const [cx, cz] = [Math.floor(x! / size), Math.floor(z! / size)];
+    for (let dx = -2; dx <= 2; dx++) {
+      const here = buildTerrainData(cx + dx, cz, 0);
+      const right = buildTerrainData(cx + dx + 1, cz, 0);
+      for (let i = 0; i < 65; i++) {
+        expect(here.positions[(i * 65 + 64) * 3 + 1]).toBe(right.positions[i * 65 * 3 + 1]);
+      }
+    }
+  });
+});
+
+describe('scatter', () => {
+  const { seed } = config.world;
+  const keys = [[0, 0], [1, 0], [-9, 4], [8, -3]] as const;
+
+  it('does not depend on the order chunks are built in', () => {
+    initHeightfield(seed, generateRoads(seed));
+    initScatter(seed);
+    const forwards = keys.map(([x, z]) => buildScatter(seed, x, z));
+    const backwards = [...keys].reverse().map(([x, z]) => buildScatter(seed, x, z)).reverse();
+    expect(backwards).toEqual(forwards);
+    expect(forwards.flat().some((list) => list.length > 0)).toBe(true);
+  });
+
+  it('keeps clear of the road', () => {
+    const roads = generateRoads(seed);
+    initHeightfield(seed, roads);
+    initScatter(seed);
+    const { size } = config.chunk;
+    const line = roads.polylines[0]!;
+    for (let p = 0; p < line.length; p += 300) {
+      const [cx, cz] = [Math.floor(line[p]! / size), Math.floor(line[p + 2]! / size)];
+      for (const list of buildScatter(seed, cx, cz)) {
+        for (let i = 0; i < list.length; i += 16) {
+          const d = roadDistance(cx * size + list[i + 12]!, cz * size + list[i + 14]!);
+          expect(d).toBeGreaterThan(config.roads.halfWidth + 3.9);
+        }
+      }
+    }
+  });
 });
 
 describe('LOD', () => {
