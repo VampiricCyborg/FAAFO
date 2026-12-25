@@ -4,7 +4,7 @@
  * put the car back on a road, and the golden heights are recorded per version
  * (`npm run goldens:write`).
  */
-export const TERRAIN_VERSION: number = 1;
+export const TERRAIN_VERSION: number = 2;
 
 // Every tunable constant lives here.
 export const config = {
