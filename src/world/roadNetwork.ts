@@ -1,7 +1,7 @@
 import { config } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
-import { baseHeight, riverDistance, riverLines } from './heightfield';
-import type { RoadData } from './Roads';
+import { baseHeight, riverDistance, riverLines, riverSurface } from './heightfield';
+import { findSpans, type RoadData } from './Roads';
 
 // Builds the road network once per world: a loop through valley floors, and
 // one road across the middle. Needs initHeightfield(seed) to have run.
@@ -63,7 +63,12 @@ export function generateRoads(seed: number): RoadData {
   const onLoop = new Uint8Array(N * N);
   for (const p of loopLine) onLoop[grid(p.z) * N + grid(p.x)] = 1;
   const first = findPath(heights, taken, hub, (i, j) => onLoop[j * N + i] === 1, null);
-  if (first.length < 3) return { polylines, rivers };
+  const finish = (): RoadData => ({
+    polylines,
+    spans: findSpans(polylines, baseHeight, riverDistance),
+    rivers,
+  });
+  if (first.length < 3) return finish();
   const away = Math.atan2(first.at(-1)!.z - hub.z, first.at(-1)!.x - hub.x);
   const second = findPath(
     heights,
@@ -76,7 +81,7 @@ export function generateRoads(seed: number): RoadData {
     },
     null,
   );
-  if (second.length < 3) return { polylines, rivers };
+  if (second.length < 3) return finish();
 
   // Both ends finish exactly on the loop's centre line, at its height.
   const start = nearestIndex(loopLine, first.at(-1)!);
@@ -89,7 +94,7 @@ export function generateRoads(seed: number): RoadData {
   ];
   const line = shape(across, false);
   polylines.push(pack(line, profile(line, false, loopHeights[start], loopHeights[end]), false));
-  return { polylines, rivers };
+  return finish();
 }
 
 function nearestIndex(line: Point[], to: Point): number {
@@ -380,7 +385,65 @@ function profile(
     h = h.map((y, i) => y + atStart + (atEnd - atStart) * (i / (n - 1)));
   }
   soften(r.finalHeightPasses);
+  return leaveGround(line, h, closed);
+}
+
+/**
+ * Moves the road off the ground where that is worth it: down into hills it already
+ * cuts deep into, so they get a tunnel, and up over every river.
+ */
+function leaveGround(line: Point[], heights: number[], closed: boolean): number[] {
+  const n = line.length;
+  const h = [...heights];
+  const sides = (i: number): [number, number, number] => {
+    const { x, z } = line[i]!;
+    const a = line[Math.max(0, i - 1)]!;
+    const b = line[Math.min(n - 1, i + 1)]!;
+    const scale = r.spanCheckWidth / Math.hypot(b.x - a.x, b.z - a.z);
+    const sx = (b.z - a.z) * scale;
+    const sz = (a.x - b.x) * scale;
+    return [baseHeight(x, z), baseHeight(x + sx, z + sz), baseHeight(x - sx, z - sz)];
+  };
+  const ground = line.map((_, i) => sides(i));
+
+  const digs = line.map((_, i) => {
+    const cover = Math.min(...ground[i]!) - h[i]!;
+    const deep = ground[i]![0] - h[i]! > r.digDepth;
+    return deep && cover > r.tunnelThreshold - r.maxDig ? Math.max(0, r.tunnelThreshold + 0.3 - cover) : NaN;
+  });
+  shiftRuns(h, digs, -1, r.minSpanLength / r.pointSpacing + 1, closed);
+
+  const bank = config.rivers.bedWidth / 2 + config.rivers.bankWidth + r.pointSpacing;
+  const lifts = line.map(({ x, z }, i) => {
+    if (riverDistance(x, z) > bank) return NaN;
+    const least = Math.max(riverSurface(x, z) + r.waterClearance, Math.max(...ground[i]!) + r.bridgeClearance);
+    return Math.max(0, least - h[i]!);
+  });
+  shiftRuns(h, lifts, 1, 1, closed);
   return h;
+}
+
+/** Shifts each run of numbers by its largest one, with long gentle ramps to each side. */
+function shiftRuns(h: number[], wanted: number[], sign: number, least: number, closed: boolean): void {
+  const n = h.length;
+  for (let i = 0; i < n; i++) {
+    if (Number.isNaN(wanted[i]!)) continue;
+    let end = i;
+    while (end + 1 < n && !Number.isNaN(wanted[end + 1]!)) end++;
+    const amount = Math.max(...wanted.slice(i, end + 1));
+    if (end - i + 1 >= least && amount > 0) {
+      const ramp = Math.ceil((amount * Math.PI) / 2 / r.shiftGrade / r.pointSpacing);
+      for (let k = -ramp; k <= end - i + ramp; k++) {
+        const j = closed ? (((i + k) % n) + n) % n : i + k;
+        if (j < 0 || j >= n) continue;
+        const outside = Math.max(0, -k, k - (end - i)) / ramp;
+        // The ends of an open road are pinned to the road they join.
+        const pin = closed ? 1 : Math.min(1, j / ramp, (n - 1 - j) / ramp);
+        h[j] = h[j]! + sign * amount * pin * (0.5 + 0.5 * Math.cos(Math.min(1, outside) * Math.PI));
+      }
+    }
+    i = end;
+  }
 }
 
 function pack(line: Point[], heights: number[], closed: boolean): Float32Array {

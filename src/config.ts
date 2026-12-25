@@ -4,7 +4,7 @@
  * put the car back on a road, and the golden heights are recorded per version
  * (`npm run goldens:write`).
  */
-export const TERRAIN_VERSION: number = 3;
+export const TERRAIN_VERSION: number = 4;
 
 // Every tunable constant lives here.
 export const config = {
@@ -27,6 +27,7 @@ export const config = {
     size: 128,
     segments: [64, 32], // grid cells per side, by LOD
     normalEpsilon: 2, // same for every LOD, so lighting matches across them
+    solidTiles: 4, // per side, where a tunnel makes a hole in the ground
     skirtDepth: 10, // hides cracks where two LODs meet
     lodRings: 3, // rings drawn at full detail
     maxInFlight: 4, // requests queued in the worker
@@ -125,7 +126,7 @@ export const config = {
     falloff: 28, // over which terrain returns to its natural height
     canyonFalloff: 60, // the same where a road crosses a canyon: a wide ramp
     loopNodes: 6,
-    loopRadius: 1250,
+    loopRadius: 1000,
     nodeSearch: 220,
     crossRoadSpread: -0.2, // cosine: how directly opposite the cross road's ends are
     gridStep: 20,
@@ -139,6 +140,35 @@ export const config = {
     heightPasses: 30,
     finalHeightPasses: 6,
     maxGrade: 0.14,
+    // Bridges and tunnels: stretches where the terrain is left alone.
+    bridgeThreshold: 7, // metres of road above the ground
+    tunnelThreshold: 8, // and below it, on both sides
+    digDepth: 6.5, // a road this deep in a hill is lowered to make a tunnel
+    maxDig: 5, // by at most this much
+    shiftGrade: 0.022, // extra gradient this may add
+    minSpanLength: 32,
+    spanCheckWidth: 6.5, // the ground this far to each side must be clear too
+    spanSpacing: 36, // from any other road, or another arm of the same one
+    bridgeClearance: 1.6, // least height above the ground beside a river
+    waterClearance: 3, // road above the water
+    bridgeRamp: 8, // over which the ground falls away under a bridge
+    tunnelRamp: 3, // and rises over a tunnel
+    deckHalfWidth: 5,
+    deckThickness: 0.9,
+    parapetHeight: 0.9,
+    pierSpacing: 24,
+    pierMaxHeight: 45,
+    boreHalfWidth: 5.2,
+    boreWall: 3.4, // straight part of the wall, below the arch
+    boreHeight: 6.4,
+    boreMargin: 0.8, // terrain is cut this much wider than the bore
+    boreFront: 1.1, // and from this far in front of the entrance
+    portalHalfWidth: 9.5, // concrete block around each entrance, hiding the cut
+    portalHeight: 9,
+    portalOut: 4, // metres it reaches out of the hill, and into it
+    portalIn: 8,
+    lampSpacing: 12,
+    structureDistance: 256, // metres within which bridges and tunnels are solid
     lift: 0.07, // road surface above the terrain it lies on
     meshStep: 2,
     pieceLength: 200,

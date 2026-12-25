@@ -234,10 +234,36 @@ function roadTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+/** Bridges and tunnel entrances. */
+export const concreteMaterial = new THREE.MeshStandardMaterial({
+  color: 0xa7a59d,
+  roughness: 0.95,
+  side: THREE.DoubleSide,
+  shadowSide: THREE.FrontSide, // the far side of each box, or lit faces would shade themselves
+  flatShading: true,
+  vertexColors: true,
+});
+
+/** Inside tunnels. The light is painted on, so the sun does not shine through the hill. */
+export const tunnelMaterial = new THREE.MeshBasicMaterial({
+  color: 0xb3ab99,
+  side: THREE.DoubleSide,
+  vertexColors: true,
+});
+
 export const roadMaterial = new THREE.MeshStandardMaterial({
   map: roadTexture(),
   roughness: 0.9,
   // Wins against the terrain directly beneath it, near and far.
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -4,
+});
+
+/** The road inside tunnels. */
+export const tunnelRoadMaterial = new THREE.MeshBasicMaterial({
+  map: roadMaterial.map,
+  color: 0xc4bfb2,
   polygonOffset: true,
   polygonOffsetFactor: -2,
   polygonOffsetUnits: -4,

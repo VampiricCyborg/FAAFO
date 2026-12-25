@@ -18,7 +18,8 @@ import { WorldMap } from './ui/worldMap';
 import { Vehicle } from './vehicle/Vehicle';
 import { VehicleInput } from './vehicle/VehicleInput';
 import { ChunkManager } from './world/ChunkManager';
-import { initHeightfield, sampleHeight } from './world/heightfield';
+import { floorUnder, inTunnel, initHeightfield } from './world/heightfield';
+import { RoadStructures } from './world/roadStructures';
 import { RiverWater } from './world/riverMesh';
 import { createRoadMeshes } from './world/roadMesh';
 import { generateRoads } from './world/roadNetwork';
@@ -34,6 +35,7 @@ export class Game {
   readonly sky: Sky;
   readonly weather: Weather;
   private readonly rivers: RiverWater;
+  private readonly structures: RoadStructures;
 
   private readonly input = new Input();
   private readonly vehicleInput = new VehicleInput();
@@ -91,6 +93,7 @@ export class Game {
 
     this.chunks = new ChunkManager(this.scene, this.world, this.metrics, seed, this.roads);
     this.scene.add(createRoadMeshes(this.roads));
+    this.structures = new RoadStructures(this.scene, this.roads);
     this.rivers = new RiverWater(this.scene, this.roads.rivers);
     this.vehicle = new Vehicle(this.world);
     this.scene.add(this.vehicle.visual);
@@ -190,6 +193,12 @@ export class Game {
     this.lastTime = now;
     const delta = Math.min(interval, config.loop.maxFrameDelta);
 
+    this.structures.update(
+      this.world,
+      this.camera.position,
+      this.vehicle.position,
+      config.quality[this.quality].viewRadius * config.chunk.size,
+    );
     // Physics waits until there is terrain to stand on.
     const { fixedDt } = config.loop;
     const { position } = this.vehicle;
@@ -221,6 +230,8 @@ export class Game {
     this.vehicle.syncVisuals(this.accumulator / fixedDt);
     if (this.flying) this.flyCamera.update(this.input, delta);
     else this.chaseCamera.update(this.vehicle, delta);
+    const eye = this.camera.position;
+    weather.sheltered = inTunnel(eye.x, eye.y, eye.z);
     weather.updateParticles(
       this.camera, this.renderer.domElement.height, this.sky.horizon, running ? delta : 0,
     );
@@ -340,7 +351,7 @@ export class Game {
     const heading = Math.atan2(scratch.x, scratch.z);
     scratch.set(
       position.x,
-      sampleHeight(position.x, position.z) + config.vehicle.spawnHeight,
+      floorUnder(position.x, position.y, position.z) + config.vehicle.spawnHeight,
       position.z,
     );
     this.vehicle.resetTo(scratch, heading);
@@ -352,9 +363,9 @@ export class Game {
    * the road, whichever way is closer to (facingX, facingZ).
    */
   private respawn(wx: number, wz: number, facingX = 0, facingZ = 0): void {
-    const { x, z, alongX, alongZ } = nearestRoadPoint(this.roads, wx, wz);
+    const { x, y, z, alongX, alongZ } = nearestRoadPoint(this.roads, wx, wz);
     const way = facingX * alongX + facingZ * alongZ < 0 ? -1 : 1;
-    scratch.set(x, sampleHeight(x, z) + config.vehicle.spawnHeight, z);
+    scratch.set(x, floorUnder(x, y, z) + config.vehicle.spawnHeight, z);
     this.vehicle.resetTo(scratch, Math.atan2(alongX * way, alongZ * way));
   }
 
@@ -377,7 +388,7 @@ export class Game {
   private travelTo(x: number, z: number): void {
     scratch.set(0, 0, 1).applyQuaternion(this.vehicle.rotation);
     const heading = Math.atan2(scratch.x, scratch.z);
-    scratch.set(x, sampleHeight(x, z) + config.vehicle.spawnHeight, z);
+    scratch.set(x, floorUnder(x, Infinity, z) + config.vehicle.spawnHeight, z); // on a bridge, not under it
     this.vehicle.resetTo(scratch, heading);
     if (this.flying) this.toggleFlying();
     this.chaseCamera.snap();

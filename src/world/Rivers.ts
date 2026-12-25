@@ -333,6 +333,11 @@ export class Rivers {
     return this.query(wx, wz).distance;
   }
 
+  /** Height of the water nearest to here. Only means something near a river. */
+  surface(wx: number, wz: number): number {
+    return this.query(wx, wz).bed + r.depth;
+  }
+
   /** How strongly a river shapes the ground here: 1 on its bed, 0 at the top of its banks. */
   influence(wx: number, wz: number): number {
     return 1 - smoothstep(BED, CREST, this.query(wx, wz).distance);

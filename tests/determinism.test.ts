@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { config, TERRAIN_VERSION } from '../src/config';
 import { hashCoords, mulberry32 } from '../src/core/rng';
 import { load, save, terrainChanged, type SaveV1, type SaveV2 } from '../src/save/save';
-import { baseHeight, initHeightfield, riverLines, roadDistance, sampleHeight } from '../src/world/heightfield';
+import {
+  baseHeight, boreFloor, initHeightfield, riverDistance, riverLines, riverSurface, roadDistance, roadHeight, sampleHeight,
+} from '../src/world/heightfield';
 import { generateRoads } from '../src/world/roadNetwork';
 import { atConfluence, bankPoints, generateRivers } from '../src/world/Rivers';
-import { nearestRoadPoint } from '../src/world/Roads';
+import { nearestRoadPoint, type RoadData } from '../src/world/Roads';
 import { buildScatter, initScatter } from '../src/world/Scatter';
 import { buildTerrainData } from '../src/world/terrainData';
 import { goldenFile, goldenHeights, points } from './goldens/heights';
@@ -141,6 +143,115 @@ describe('rivers', () => {
         expect(here.positions[(k * 65 + 64) * 3 + 1]).toBe(right.positions[k * 65 * 3 + 1]);
       }
     }
+  });
+});
+
+describe('bridges and tunnels', () => {
+  const { roads: r } = config;
+  /** Calls back for every cross section of a span: a point on it and the direction to its left. */
+  const walk = (
+    data: RoadData, kind: 'bridge' | 'tunnel',
+    visit: (x: number, z: number, leftX: number, leftZ: number, inside: number) => void,
+  ): number => {
+    let count = 0;
+    data.polylines.forEach((line, l) => {
+      const last = line.length / 3 - 1;
+      for (const span of data.spans[l]!) {
+        if (span.kind !== kind) continue;
+        count++;
+        const [from, to] = [Math.round(span.startT * last), Math.round(span.endT * last)];
+        const extra = kind === 'tunnel' ? 1 : 0; // also just in front of the entrances
+        for (let i = from - extra; i < to + extra; i++) {
+          const [ax, az, bx, bz] = [line[i * 3]!, line[i * 3 + 2]!, line[i * 3 + 3]!, line[i * 3 + 5]!];
+          const length = Math.hypot(bx - ax, bz - az);
+          for (let k = 0; k < 16; k++) {
+            const t = k / 16;
+            const inside = Math.min(i - from + t, to - i - t) * r.pointSpacing;
+            visit(ax + (bx - ax) * t, az + (bz - az) * t, (bz - az) / length, (ax - bx) / length, inside);
+          }
+        }
+      }
+    });
+    return count;
+  };
+
+  it('are the same every time, with some of each', () => {
+    const data = generateRoads(config.world.seed);
+    expect(generateRoads(config.world.seed).spans).toEqual(data.spans);
+    expect(walk(data, 'bridge', () => {})).toBeGreaterThan(0);
+    expect(walk(data, 'tunnel', () => {})).toBeGreaterThan(0);
+  });
+
+  it('leave the ground alone, clear of the deck and the water', () => {
+    const data = generateRoads(config.world.seed);
+    initHeightfield(config.world.seed, data);
+    walk(data, 'bridge', (x, z, leftX, leftZ, inside) => {
+      if (inside < r.bridgeRamp + 3) return; // the ends rest on the bank, also beside a bend
+      for (const side of [-1, 0, 1]) {
+        const [px, pz] = [x + leftX * side * r.deckHalfWidth, z + leftZ * side * r.deckHalfWidth];
+        expect(sampleHeight(px, pz)).toBe(baseHeight(px, pz));
+        expect(roadHeight(px, pz) - sampleHeight(px, pz)).toBeGreaterThan(r.deckThickness);
+      }
+      if (riverDistance(x, z) < config.rivers.bedWidth) {
+        expect(roadHeight(x, z) - r.deckThickness - riverSurface(x, z)).toBeGreaterThan(1.5);
+      }
+    });
+  });
+
+  it('have nothing in the bore, and no hole outside the concrete', () => {
+    const data = generateRoads(config.world.seed);
+    initHeightfield(config.world.seed, data);
+    const { size } = config.chunk;
+    const segments = config.chunk.segments[0]!;
+    const row = segments + 1;
+    const cell = size / segments;
+    const chunks = new Map<string, { y: Float32Array; kept: Set<number>; holes: boolean }>();
+    const at = (x: number, z: number): { y: number; open: boolean } => {
+      const [cx, cz] = [Math.floor(x / size), Math.floor(z / size)];
+      const key = `${cx}/${cz}`;
+      let chunk = chunks.get(key);
+      if (!chunk) {
+        const { positions, index, solid } = buildTerrainData(cx, cz, 0);
+        const kept = new Set<number>();
+        if (index) for (let i = 0; i < index.length; i += 6) if (index[i + 2]! < row * row) kept.add(index[i]!);
+        // Physics has the same quads as the mesh in the tiles that are triangles.
+        for (const tile of solid ?? []) {
+          if (tile) for (let i = 0; i < tile.length; i += 6) expect(kept.has(tile[i]!)).toBe(true);
+        }
+        chunk = { y: positions, kept, holes: solid !== null };
+        chunks.set(key, chunk);
+      }
+      const [i, j] = [Math.floor((x - cx * size) / cell), Math.floor((z - cz * size) / cell)];
+      const v = j * row + i;
+      const [u, w] = [(x - cx * size) / cell - i, (z - cz * size) / cell - j];
+      const h = (n: number): number => chunk.y[n * 3 + 1]!;
+      // The same two triangles the mesh and the collider use.
+      const y = u + w <= 1
+        ? h(v) + (h(v + 1) - h(v)) * u + (h(v + row) - h(v)) * w
+        : h(v + row + 1) + (h(v + row) - h(v + row + 1)) * (1 - u) + (h(v + 1) - h(v + row + 1)) * (1 - w);
+      return { y, open: chunk.holes && !chunk.kept.has(v) };
+    };
+    let holes = 0;
+    walk(data, 'tunnel', (x, z, leftX, leftZ, inside) => {
+      if (inside < -r.portalOut - 2) return;
+      for (let left = -13; left <= 13; left += 0.25) {
+        const [px, pz] = [x + leftX * left, z + leftZ * left];
+        const { y, open } = at(px, pz);
+        const floor = roadHeight(x, z);
+        if (open) {
+          holes++;
+          expect(Math.abs(left)).toBeLessThanOrEqual(r.portalHalfWidth);
+          expect(inside).toBeLessThanOrEqual(r.portalIn);
+          expect(inside).toBeGreaterThanOrEqual(-r.portalOut);
+          expect(y).toBeLessThan(floor + r.portalHeight); // under the top of the concrete
+        } else if (Math.abs(left) <= r.boreHalfWidth) {
+          // Over the roof, or still the flat ground just inside the entrance.
+          if (inside > r.tunnelRamp || (inside > -r.portalOut && y > floor + 0.08)) expect(y).toBeGreaterThan(floor + r.boreHeight);
+          if (inside > 0.5) expect(boreFloor(px, pz)).toBeCloseTo(floor, 0);
+        }
+      }
+    });
+    expect(holes).toBeGreaterThan(0);
   });
 });
 

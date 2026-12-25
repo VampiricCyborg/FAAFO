@@ -179,6 +179,36 @@ export function sampleHeight(wx: number, wz: number): number {
   return roads ? roads.flatten(wx, wz, height) : height;
 }
 
+/** Height of the road surface. Equal to sampleHeight on a road, except on bridges and in tunnels. */
+export function roadHeight(wx: number, wz: number): number {
+  return roads!.height(wx, wz);
+}
+
+/** Height of the tunnel floor, or NaN outside every tunnel. */
+export function boreFloor(wx: number, wz: number): number {
+  return roads ? roads.bore(wx, wz) : NaN;
+}
+
+/** Whether a point is inside a tunnel, not on the hill above it. */
+export function inTunnel(wx: number, wy: number, wz: number): boolean {
+  const floor = boreFloor(wx, wz);
+  return wy > floor - 2 && wy < floor + config.roads.boreHeight; // never true for NaN
+}
+
+/** What something at height `wy` stands on: a bridge deck, a tunnel floor or the terrain. */
+export function floorUnder(wx: number, wy: number, wz: number): number {
+  const deck = roads!.deck(wx, wz);
+  if (wy > deck - 2) return deck; // never true for NaN
+  const bore = roads!.bore(wx, wz);
+  if (wy > bore - 2 && wy < bore + config.roads.boreHeight) return bore;
+  return sampleHeight(wx, wz);
+}
+
+/** Height of the water in the nearest river. Only means something close to one. */
+export function riverSurface(wx: number, wz: number): number {
+  return rivers.surface(wx, wz);
+}
+
 /** Metres to the nearest road centre line, or Infinity when none is close. */
 export function roadDistance(wx: number, wz: number): number {
   return roads ? roads.nearestDistance(wx, wz) : Infinity;

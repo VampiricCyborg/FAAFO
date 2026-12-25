@@ -35,6 +35,7 @@ export class Weather {
   // A box around the camera, relative to it.
   private readonly box: ParticleBox;
   private readonly lastCamera = new THREE.Vector3();
+  sheltered = false; // in a tunnel, where nothing falls
 
   constructor(
     scene: THREE.Scene,
@@ -78,7 +79,7 @@ export class Weather {
   updateParticles(camera: THREE.PerspectiveCamera, viewHeight: number, sky: THREE.Color, dt: number): void {
     const w = config.weather;
     const count = Math.floor(this.particleLimit * this.intensity);
-    const falling = this.kind !== 'clear' && count > 0;
+    const falling = this.kind !== 'clear' && count > 0 && !this.sheltered;
     this.box.points.visible = falling;
     cameraStep.subVectors(camera.position, this.lastCamera);
     this.lastCamera.copy(camera.position);
