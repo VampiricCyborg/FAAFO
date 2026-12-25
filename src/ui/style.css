@@ -36,6 +36,44 @@ body { font: 15px/1.5 system-ui, sans-serif; color: #fff; }
 #world-map button:hover { background: rgb(255 255 255 / 22%); }
 #world-map :focus-visible { outline: 2px solid #ffb347; outline-offset: 2px; }
 
+#street { position: fixed; top: 20px; right: 28px; text-align: right; text-shadow: 0 1px 6px rgb(0 0 0 / 75%); }
+#street p { margin: 0; }
+#street-standing { font-weight: 650; font-variant-numeric: tabular-nums; }
+#street-job { color: #ffd84a; font-variant-numeric: tabular-nums; }
+#street-job.late { color: #ff5f6d; }
+#street-panel {
+  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); width: min(560px, calc(100vw - 32px));
+  max-height: 60vh; overflow: auto; box-sizing: border-box; padding: 14px 18px; border-radius: 4px;
+  background: rgb(12 12 20 / 90%); border-left: 4px solid #18d8ff;
+}
+#street-panel h2 { margin: 0; font-size: 22px; line-height: 1.2; color: #18d8ff; }
+#street-panel h3 { margin: 10px 0 0; font-size: 16px; }
+#street-panel p { margin: 4px 0; }
+#street-terms { color: #ffd84a; font-weight: 600; }
+#street-panel button {
+  display: block; width: 100%; margin-top: 8px; padding: 8px 10px; font: inherit; text-align: left; color: #fff;
+  background: rgb(255 255 255 / 9%); border: 1px solid rgb(255 255 255 / 25%); border-radius: 4px; cursor: pointer;
+}
+#street-panel button:hover:enabled { background: rgb(24 216 255 / 22%); }
+#street-panel button:disabled { color: rgb(255 255 255 / 55%); cursor: default; }
+#street-panel button:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px; }
+#street-panel kbd {
+  display: inline-block; min-width: 20px; margin-right: 10px; padding: 0 5px; border-radius: 3px;
+  font: inherit; font-weight: 700; text-align: center; color: #0c0c14; background: #18d8ff;
+}
+#street-panel button:disabled kbd { background: rgb(255 255 255 / 45%); }
+
+/* What implants leave behind: the picture slips for a moment now and then. */
+@media (prefers-reduced-motion: no-preference) {
+  .uneasy #game { animation: slip 23s steps(1) infinite; }
+  .hollow #game { animation-duration: 9s; }
+}
+@keyframes slip {
+  0%, 97%, 100% { filter: none; transform: none; }
+  97.6% { filter: hue-rotate(70deg) saturate(1.6); transform: translateX(5px); }
+  98.4% { filter: contrast(1.4) hue-rotate(-50deg); transform: translateX(-7px); }
+}
+
 #notice {
   position: fixed; top: 24px; left: 50%; transform: translateX(-50%); padding: 8px 18px;
   border-radius: 8px; background: rgb(20 28 34 / 75%);

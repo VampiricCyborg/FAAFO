@@ -1,6 +1,8 @@
 import { config } from '../config';
 import type { RoadData } from '../world/Roads';
+import type { Spot } from '../street/Street';
 import type { MapTiles, Tile } from './mapTiles';
+import { CSS } from './minimap';
 
 export interface MapCar {
   x: number;
@@ -16,6 +18,8 @@ export class WorldMap {
   private readonly travelButton = document.createElement('button');
   private readonly g: CanvasRenderingContext2D;
   private readonly roads = new Path2D();
+  /** Places worth marking, with their names. */
+  spots: readonly Spot[] = [];
   private queued = false;
   private centreX = 0;
   private centreZ = 0;
@@ -191,6 +195,26 @@ export class WorldMap {
     g.strokeStyle = '#ffe9b0';
     g.lineWidth = roadWidth;
     g.stroke(this.roads);
+
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.font = '600 13px system-ui, sans-serif';
+    g.textBaseline = 'middle';
+    g.lineWidth = 3;
+    g.lineJoin = 'round';
+    g.strokeStyle = '#101318';
+    for (const spot of this.spots) {
+      const u = (spot.x - left) / this.metresPerPixel;
+      const v = (spot.z - top) / this.metresPerPixel;
+      g.fillStyle = CSS[spot.kind];
+      g.beginPath();
+      g.arc(u, v, 6, 0, Math.PI * 2);
+      g.stroke();
+      g.fill();
+      if (this.metresPerPixel > 4.5) continue; // names would lie on top of each other
+      g.strokeText(spot.name, u + 11, v);
+      g.fillStyle = '#ffffff';
+      g.fillText(spot.name, u + 11, v);
+    }
 
     const { x, z, heading } = this.car;
     g.setTransform(ratio, 0, 0, ratio, (x - left) * scale, (z - top) * scale);

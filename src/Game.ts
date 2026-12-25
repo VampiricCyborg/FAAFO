@@ -27,6 +27,9 @@ import { RiverWater } from './world/riverMesh';
 import { createRoadMeshes } from './world/roadMesh';
 import { generateRoads } from './world/roadNetwork';
 import { nearestRoadPoint, type RoadData } from './world/Roads';
+import { Beacons } from './street/Beacons';
+import { Street } from './street/Street';
+import { StreetHud } from './ui/streetHud';
 
 const scratch = new THREE.Vector3();
 
@@ -40,6 +43,11 @@ export class Game {
   private readonly rivers: RiverWater;
   private readonly structures: RoadStructures;
   private readonly city: City;
+  readonly street: Street;
+  private readonly beacons: Beacons;
+  private readonly streetHud: StreetHud;
+  private shownStreet = -1;
+  private knock = 0; // the hardest since the last frame
 
   private readonly input = new Input();
   private readonly vehicleInput = new VehicleInput();
@@ -103,6 +111,9 @@ export class Game {
     this.structures = new RoadStructures(this.scene, this.roads);
     this.rivers = new RiverWater(this.scene, this.roads.rivers);
     this.city = new City(this.scene, this.world, seed);
+    this.street = new Street(seed, this.roads, (text) => this.hud.showNotice(text));
+    this.beacons = new Beacons(this.scene);
+    this.streetHud = new StreetHud(this.street);
     this.vehicle = new Vehicle(this.world);
     this.scene.add(this.vehicle.visual);
     this.spawn();
@@ -121,6 +132,8 @@ export class Game {
       if (e.code === 'KeyT') this.returnToRoad();
       if (e.code === 'KeyM') this.openMap();
       if (e.code === 'KeyG') this.toggleFlying();
+      if (e.code === 'KeyE') this.street.accept();
+      if (/^Digit[1-9]$/.test(e.code)) this.street.buy(Number(e.code.slice(5)) - 1);
       if (e.code === 'F6') {
         e.preventDefault();
         this.colliderLines.visible = !this.colliderLines.visible;
@@ -264,6 +277,7 @@ export class Game {
       this.sky.horizon,
       running ? delta : 0,
     );
+    this.updateStreet(running, delta);
     if (this.colliderLines.visible) this.updateColliderLines();
 
     this.audio.update(this.vehicle, this.vehicleInput.state.throttle, running && !this.wasted);
@@ -283,15 +297,33 @@ export class Game {
     this.metrics.render();
   };
 
+  private updateStreet(running: boolean, delta: number): void {
+    const { street, vehicle } = this;
+    const { x, z } = vehicle.position;
+    const s = config.street;
+    vehicle.enginePower = street.has('THROTTLE NERVE') ? s.throttleNerve : 1;
+    if (running && !this.wasted && !this.flying) street.update(x, z, vehicle.speedKmh, this.knock, delta);
+    this.knock = 0;
+    this.streetHud.update(x, z, this.playing, delta);
+    if (this.shownStreet === street.version) return;
+    this.shownStreet = street.version;
+    // At work only the next stop matters.
+    const spots = street.contract ? [street.contract.stops[street.stop]!] : street.spots;
+    this.minimap.spots = spots;
+    this.worldMap.spots = spots;
+    this.beacons.show(spots);
+  }
+
   private step(dt: number): void {
     if (this.flying || this.wasted) this.vehicleInput.release();
     else this.vehicleInput.update(this.input, dt);
-    this.vehicle.surfaceGrip = this.weather.grip;
+    this.vehicle.surfaceGrip = this.weather.grip * (this.street.has('GYRO SPINE') ? config.street.gyroSpine : 1);
     this.vehicle.step(this.vehicleInput.state, this.world, dt);
     const start = performance.now();
     this.world.step();
     this.metrics.mark('rapier step', performance.now() - start);
     this.vehicle.afterStep();
+    this.knock = Math.max(this.knock, this.vehicle.impact);
     if (!this.wasted && !this.flying && !this.hud.creative) this.checkCrash(dt);
   }
 
@@ -299,7 +331,8 @@ export class Game {
     const { vehicle } = this;
     const c = config.crash;
     this.roofTime = vehicle.uprightness < 0.2 ? this.roofTime + dt : 0;
-    let wrecked = vehicle.impact > c.impact || this.roofTime > c.roofSeconds;
+    const tough = this.street.has('DERMAL PLATE') ? config.street.dermalPlate : 1;
+    let wrecked = vehicle.impact > c.impact * tough || this.roofTime > c.roofSeconds;
     if (!wrecked && vehicle.speedKmh > c.scatterKmh) {
       const { x, y, z } = vehicle.position;
       scratch.set(0, 0, 1).applyQuaternion(vehicle.rotation).setY(0).normalize();
@@ -310,6 +343,7 @@ export class Game {
     }
     if (wrecked) {
       this.setWasted(true);
+      this.street.wrecked();
       this.audio.wreck();
     }
   }
@@ -417,6 +451,7 @@ export class Game {
     scratch.set(x, floorUnder(x, Infinity, z) + config.vehicle.spawnHeight, z); // on a bridge, not under it
     this.vehicle.resetTo(scratch, heading);
     if (this.flying) this.toggleFlying();
+    this.street.abandon();
     this.chaseCamera.snap();
   }
 

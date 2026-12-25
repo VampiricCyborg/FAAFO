@@ -1,6 +1,11 @@
 import { config } from '../config';
 import type { RoadData } from '../world/Roads';
+import { SPOT_COLOURS } from '../street/Beacons';
+import type { Spot } from '../street/Street';
 import type { MapTiles, Tile } from './mapTiles';
+
+const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
+export const CSS = { fixer: css(SPOT_COLOURS.fixer), doctor: css(SPOT_COLOURS.doctor), stop: css(SPOT_COLOURS.stop) };
 
 /**
  * Terrain and roads around the player, turned so the car always points up.
@@ -11,6 +16,8 @@ export class Minimap {
   private readonly g: CanvasRenderingContext2D;
   private readonly roads = new Path2D();
   private readonly pixelRatio = Math.min(2, window.devicePixelRatio);
+  /** Places worth marking. */
+  spots: readonly Spot[] = [];
   private range = config.minimap.range;
   // How far the view has been dragged from the car, in metres of the world.
   private awayX = 0;
@@ -114,6 +121,25 @@ export class Minimap {
     g.strokeStyle = '#ffffff';
     g.lineWidth = 3.5 / (scale / this.pixelRatio);
     g.stroke(this.roads);
+
+    g.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, middle, middle);
+    g.strokeStyle = '#101318';
+    g.lineWidth = 1.5;
+    for (const spot of this.spots) {
+      const [dx, dz] = [spot.x - x, spot.z - z];
+      const cos = Math.cos(turn) / (this.range / (size / 2));
+      const sin = Math.sin(turn) / (this.range / (size / 2));
+      const u = dx * cos - dz * sin;
+      const v = dx * sin + dz * cos;
+      const out = Math.hypot(u, v) / (size / 2 - 9);
+      if (out > 1 && spot.kind === 'doctor') continue;
+      const pull = Math.max(1, out); // the others wait at the rim
+      g.fillStyle = CSS[spot.kind];
+      g.beginPath();
+      g.arc(u / pull, v / pull, spot.kind === 'stop' ? 6 : 4.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
 
     // The car, kept at the rim while it is out of view.
     const [c, s] = [Math.cos(turn), Math.sin(turn)];

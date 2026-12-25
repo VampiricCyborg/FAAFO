@@ -254,6 +254,97 @@ export const config = {
       'SPARE LIMBS', 'COFFIN HOTEL', 'NO QUESTIONS', 'GHOST BAR', 'SYNTH-SKIN SALE', 'YOU ARE LEASED',
     ],
   },
+  // Who lives in the city, what they want, and what they sell.
+  street: {
+    reach: 9, // metres from a place that count as being there
+    talkKmh: 12,
+    minTrip: 180,
+    awayReach: 2600, // metres round the loop that contracts out of the city go
+    startSeconds: 16,
+    cityPace: 12.5, // m/s expected in the streets, and on the open road
+    awayPace: 16,
+    payPerMetre: 0.12,
+    payPerCred: 0.04,
+    slowClock: 1.25,
+    fragileImpact: 5,
+    startMoney: 100,
+    wreckBill: 150,
+    uneasy: 60, // humanity below which it starts to show
+    hollow: 30,
+    thoughtSeconds: 75,
+    therapyPrice: 300,
+    therapyGain: 10,
+    ranks: [
+      { cred: 0, name: 'Nobody' },
+      { cred: 4, name: 'Errand' },
+      { cred: 10, name: 'Runner' },
+      { cred: 20, name: 'Known name' },
+      { cred: 35, name: 'Untouchable' },
+    ],
+    // `at`: which street from the west, which block from the north.
+    fixers: [
+      {
+        name: 'MAMA FERRO', at: [1, 3],
+        about: 'Sells noodles at the front and people at the back. Remembers every debt.',
+        jobs: [
+          { title: 'Hot soup', brief: 'The bowl is real. What is under the noodles is none of your business.', stops: ['The hungry man'], pay: 120, cred: 1, away: false, fragile: false },
+          { title: 'Three envelopes', brief: 'Three doors, three envelopes. Nobody signs, nobody saw you.', stops: ['First door', 'Second door', 'Third door'], pay: 160, cred: 2, away: false, fragile: false },
+        ],
+      },
+      {
+        name: 'QUILL', at: [4, 6],
+        about: 'Trades in secrets. Knew your name before you had parked.',
+        jobs: [
+          { title: 'Listening post', brief: 'Sable & Voss leak data in three places. Drive past each one and let my box drink.', stops: ['Tap one', 'Tap two', 'Tap three'], pay: 220, cred: 2, away: false, fragile: false },
+          { title: 'Dead man’s memory', brief: 'A neural core, still warm. It has a buyer in the hills and a timer inside.', stops: ['The buyer'], pay: 320, cred: 3, away: true, fragile: true },
+        ],
+      },
+      {
+        name: 'DEACON ROOK', at: [6, 1],
+        about: 'Did security for Okoro Heavy until they downsized his spine.',
+        jobs: [
+          { title: 'Early retirement', brief: 'An accountant wants out of a lifetime contract. Get them past the city line before payroll notices.', stops: ['The safe road'], pay: 300, cred: 3, away: true, fragile: false },
+          { title: 'There and back', brief: 'Collect a crate from the badlands and bring it home. If it hums, drive faster.', stops: ['The crate', 'The drop'], pay: 420, cred: 4, away: true, fragile: false },
+        ],
+      },
+      {
+        name: 'SISTER VOLT', at: [7, 5],
+        about: 'Finds parts for people who cannot wait. Never asks who had them first.',
+        jobs: [
+          { title: 'One careful owner', brief: 'A pair of lungs on ice. Halcyon wants them back; a child wants them more.', stops: ['The clinic'], pay: 260, cred: 2, away: false, fragile: true },
+          { title: 'Cold chain', brief: 'Two hearts, two tables, one cooler. Any knock and they are meat.', stops: ['First table', 'Second table'], pay: 340, cred: 3, away: false, fragile: true },
+        ],
+      },
+    ],
+    doctors: [
+      { name: 'DOC MARROW', at: [2, 6], about: 'Clean hands, dirty tools. Everything is second-hand, including the hands.' },
+      { name: 'DOC HALFPENNY', at: [5, 2], about: 'Lost a licence, kept the scalpel. Payment before anaesthetic.' },
+    ],
+    implants: [
+      { name: 'THROTTLE NERVE', does: 'the engine pulls 25% harder', price: 500, humanity: 20, after: 'The car is a limb now. The other limbs feel borrowed.' },
+      { name: 'GYRO SPINE', does: 'the tyres grip 15% better', price: 650, humanity: 20, after: 'You will never be dizzy again. You will miss it.' },
+      { name: 'DERMAL PLATE', does: 'survive crashes 35% harder', price: 800, humanity: 25, after: 'You press your arm. Nobody answers.' },
+      { name: 'SLOW CLOCK', does: 'contracts allow 25% more time', price: 900, humanity: 25, after: 'Seconds stretch. Friends talk so slowly now.' },
+    ],
+    throttleNerve: 1.25,
+    gyroSpine: 1.15,
+    dermalPlate: 1.35,
+    praise: [
+      'Do not spend it on rent.',
+      'You were never here.',
+      'They will ask for you again. That is not a compliment.',
+      'Somebody is worse off. It is not you.',
+      'Your name is worth a little more tonight.',
+    ],
+    thoughts: [
+      'Whose hands are on the wheel?',
+      'You try to remember your mother’s face. File not found.',
+      'An advert plays behind your eyes. You cannot look away.',
+      'Your heartbeat has a licence agreement.',
+      'The rain feels like data.',
+      'You laugh. It takes a moment to load.',
+    ],
+  },
   roads: {
     riverClearance: 27, // metres from a river where building costs extra
     riverPenalty: 10,

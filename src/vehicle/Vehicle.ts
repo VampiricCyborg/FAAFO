@@ -47,6 +47,8 @@ export class Vehicle {
 
   /** Share of dry grip left by the weather, set before each step. */
   surfaceGrip = 1;
+  /** Multiplies the pull of the engine. */
+  enginePower = 1;
 
   private readonly prevPosition = new THREE.Vector3();
   private readonly prevRotation = new THREE.Quaternion();
@@ -160,7 +162,7 @@ export class Vehicle {
     let brake = 0;
     if (input.throttle > 0) {
       if (speed < -1) brake = input.throttle;
-      else engine = input.throttle * (v.engineForce * this.surfaceGrip * (1 - (Math.max(0, speed) / top) ** 3) + drag);
+      else engine = input.throttle * (v.engineForce * this.enginePower * this.surfaceGrip * (1 - (Math.max(0, speed) / top) ** 3) + drag);
     }
     if (input.brake > 0) {
       if (speed > 1) brake = input.brake;

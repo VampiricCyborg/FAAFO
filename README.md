@@ -26,6 +26,7 @@ npm run build    # type-check and build to dist/
 | C | Hood view |
 | R | Put the car back on its wheels |
 | T | Return to the nearest road, or resume after a crash |
+| E, then 1 to 5 | Take a fixer’s contract, buy from a doctor |
 | M | World map |
 | Esc | Pause |
 | F3 | Performance numbers |
@@ -38,6 +39,8 @@ If Chrome feels slow on a laptop with two graphics chips, set it to "High perfor
 Drive too fast and you can wreck the car. **Creative mode**, in the menu, turns that off and lets you travel by clicking the map.
 
 ## How it works
+
+**Kessler Null.** The city in the desert is an original one: its layout is a pure function of the seed (`src/world/cityLayout.ts`), its windows, streets and puddles are drawn in shaders, and its contracts, implants and street cred are plain rules in `src/street/Street.ts`. Its buildings are solid but cannot be entered. Progress there is kept in the browser, apart from the save.
 
 **One source of height.** `sampleHeight(x, z)` in `src/world/heightfield.ts` is a pure function of the seed and world coordinates. The mesh, physics, trees, roads and camera all ask it, so they cannot disagree. Neighbouring chunks match bit for bit because nothing is ever sampled in chunk-local coordinates.
 
