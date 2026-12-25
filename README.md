@@ -1,20 +1,29 @@
 # FAAFO
 
-Drive an SUV through an endless, procedurally generated mountain range in the browser. No objectives: there is a 12.6 km loop road, a 4.2 km road across the middle, and wilderness in every direction.
+Drive an SUV through an endless, procedurally generated world in the browser: snowy mountains that fade into red desert, and Kessler Null, a neon city where fixers pay for fast, quiet driving. Take their contracts, or ignore them and follow the 10 km loop road into the wilderness.
 
-**[Play it in your browser](https://vampiriccyborg.github.io/FAAFO/)** (desktop, with a keyboard) · **[Watch 30 seconds of driving](docs/driving.mp4)**
+**[Play it in your browser](https://vampiriccyborg.github.io/FAAFO/)** (desktop, with a keyboard) · **[Watch 30 seconds of driving](docs/driving.mp4)** (an earlier version, before the desert and the city)
 
 Built with TypeScript, three.js and Rapier. No framework and no game engine.
 
+![Kessler Null at night, seen from the desert](docs/city-night.jpg)
+![A city street in the rain, under neon signs](docs/city-street.jpg)
+![The road through the desert, below a red cliff](docs/desert.jpg)
 ![Driving through a pine forest below snowy peaks](docs/forest-road.jpg)
-![The same mountains at golden hour](docs/golden-hour.jpg)
+
+## What is in it
+
+- **The land:** mountains, desert, cliffs, canyons, rivers and waterfalls, with bridges and tunnels where the road needs them.
+- **Kessler Null:** pull up to a blue light to meet a fixer and take a timed contract for money and street cred. Red lights are doctors, whose implants improve the car and cost you humanity.
+- **Weather and time:** rain, snow, and any time of day. Wet and snowy roads are slippery.
+- **Maps:** a minimap you can drag and zoom, and a world map with names.
 
 ## Run it
 
 ```bash
 npm install
 npm run dev      # development server
-npm test         # determinism and save tests
+npm test         # terrain, road, city, contract and save tests
 npm run build    # type-check and build to dist/
 ```
 
@@ -56,7 +65,7 @@ Every constant is in `src/config.ts`.
 
 ## Measured performance
 
-High preset at 1920 x 1080 (rendered pixels), Chrome, RTX 3050 Laptop on mains power, 144 Hz display. Taken from one 20-minute automated drive: 26.8 km around the loop road, averaging 80 km/h and peaking at 136, with the time of day passing.
+High preset at 1920 x 1080 (rendered pixels), Chrome, RTX 3050 Laptop on mains power, 144 Hz display. The table is from one 20-minute automated drive **before weather, rivers, the desert and the city were added**, and has not been repeated since: 26.8 km around the loop road, averaging 80 km/h and peaking at 136, with the time of day passing.
 
 | Metric | Budget | Measured |
 | --- | --- | --- |
@@ -72,11 +81,13 @@ High preset at 1920 x 1080 (rendered pixels), Chrome, RTX 3050 Laptop on mains p
 | Heap growth over 20 minutes | < 50 MB | none: 12.7 MB before, 9.3 MB after |
 | Frames over 25 ms | none noticeable | 11 of 172,272, the longest 48 ms, all in the last two minutes |
 
-Draw calls have almost no room left, so anything new in the scene has to be instanced or replace something.
+Shorter checks of the current version, on the same computer: p99 of 9 to 14 ms in the city and 9.9 ms in the desert, with at most 348 draw calls where the desert begins and 40 of 40 tests passing. Chunks in the mountains take 14% longer to generate than before the desert.
+
+Draw calls have little room left, so anything new in the scene has to be instanced or replace something.
 
 The same drive on battery, with other programs busy, had a p99 of 20.4 ms, just over budget. Chunk generation averaged 287 ms, so distant terrain sometimes arrived late. The heap still did not grow.
 
-On integrated Intel UHD graphics, in one-minute drives with the window at 1080p:
+On integrated Intel UHD graphics, in one-minute drives with the window at 1080p, also before those additions:
 
 | Preset | Rendered at | Mean frame | p99 |
 | --- | --- | --- | --- |
@@ -88,7 +99,7 @@ The game starts on Medium, so choose Low on integrated graphics. The build also 
 ## Not implemented
 
 - Trees and rocks have no real collision: below 110 km/h you drive through them, above it they wreck the car.
-- One biome, one vehicle, no traffic, no interiors.
+- One vehicle, no traffic on the roads, no interiors. People in the city stand still.
 - Tunnels cut the terrain only at their entrances. The hill above stays whole and can be driven on.
 - Buoyancy and water drag are not implemented: the car drives along the river bed. A drop down a waterfall can leave it on its side; press T.
 - The hood view replaces a cockpit, because the car model has no interior.
