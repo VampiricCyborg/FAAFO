@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FAAFO</title>
     <link rel="icon" href="data:," />
-    <script type="module" crossorigin src="./assets/index-6uN2PYUX.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Db23iAx3.css">
+    <script type="module" crossorigin src="./assets/index-C8XXROZE.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DFbtjVjj.css">
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -18,6 +18,23 @@
         <input id="time" type="range" min="0" max="1" step="0.001" />
       </label>
       <label><input id="auto-time" type="checkbox" /> Let time pass</label>
+      <label>
+        Weather
+        <select id="weather">
+          <option value="clear">Clear</option>
+          <option value="rain">Rain</option>
+          <option value="snow">Snow</option>
+        </select>
+      </label>
+      <input id="weather-strength" type="range" min="0" max="1" step="0.01" value="0.6" aria-label="Weather strength" disabled />
+      <label><input id="auto-weather" type="checkbox" /> Let weather change</label>
+    </div>
+
+    <div id="notice" role="status" hidden></div>
+
+    <div id="wasted" role="alert" hidden>
+      <strong>WASTED</strong>
+      <span>Press T to resume</span>
     </div>
 
     <main id="menu">
@@ -40,6 +57,7 @@
           </select>
         </label>
         <button id="sound">Sound off</button>
+        <label title="Travel by clicking the map, and never crash"><input id="creative" type="checkbox" /> Creative mode</label>
       </div>
       <dl>
         <dt>W A S D / arrows</dt><dd>Drive</dd>
@@ -47,6 +65,9 @@
         <dt>Mouse drag</dt><dd>Look around</dd>
         <dt>C</dt><dd>Hood view</dd>
         <dt>R</dt><dd>Put the car back on its wheels</dd>
+        <dt>T</dt><dd>Return to the nearest road</dd>
+        <dt>E</dt><dd>Take a fixer’s contract</dd>
+        <dt>M</dt><dd>World map</dd>
         <dt>Esc</dt><dd>Pause</dd>
       </dl>
     </main>
