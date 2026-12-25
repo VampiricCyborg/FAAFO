@@ -3,35 +3,34 @@ import { config } from '../config';
 import type { Input } from '../core/Input';
 import { sampleHeight } from '../world/heightfield';
 
-// Debug camera. WASD to move, Q/E for down/up, Shift to go faster, drag to look.
+// Debug camera, toggled with G. WASD to move, Q/E for down/up, Shift to go faster, drag to look.
 // F toggles autopilot: level flight at a fixed ground speed, for soak tests.
 export class FlyCamera {
   private yaw = config.fly.yaw;
   private pitch = config.fly.pitch;
   private autopilot = false;
   private readonly move = new THREE.Vector3();
+  enabled = false;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
     canvas: HTMLCanvasElement,
   ) {
-    camera.rotation.order = 'YXZ';
-    camera.position.set(0, sampleHeight(0, 0) + config.fly.clearance, 0);
     canvas.addEventListener('pointerdown', (e) => canvas.setPointerCapture(e.pointerId));
     canvas.addEventListener('pointermove', (e) => {
-      if (e.buttons === 0) return;
+      if (e.buttons === 0 || !this.enabled) return;
       this.yaw -= e.movementX * config.fly.lookSpeed;
       this.pitch -= e.movementY * config.fly.lookSpeed;
       this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch));
     });
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyF' && !e.repeat) this.autopilot = !this.autopilot;
+      if (e.code === 'KeyF' && !e.repeat && this.enabled) this.autopilot = !this.autopilot;
     });
   }
 
   update(input: Input, dt: number): void {
     const { position, rotation } = this.camera;
-    rotation.set(this.pitch, this.yaw, 0);
+    rotation.set(this.pitch, this.yaw, 0, 'YXZ');
 
     if (this.autopilot) {
       const dx = -Math.sin(this.yaw);

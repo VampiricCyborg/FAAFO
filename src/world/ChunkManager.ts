@@ -1,3 +1,4 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
 import type * as THREE from 'three';
 import { config } from '../config';
 import type { Metrics } from '../core/Metrics';
@@ -7,6 +8,7 @@ import { sampleHeight } from './heightfield';
 import type { Lod } from './terrainData';
 
 const { size, viewRadius, lodRings } = config.chunk;
+const { colliderRings } = config.physics;
 
 /** Unique for |cx|, |cz| < 2^20, i.e. 134,000 km from the origin. */
 function keyOf(cx: number, cz: number): number {
@@ -30,6 +32,7 @@ export class ChunkManager {
   private cx = NaN;
   private cz = NaN;
   private pending = 0;
+  private colliders = 0;
 
   // Throughput: overall, and while there was a backlog (the real capacity).
   private windowTime = 0;
@@ -39,6 +42,7 @@ export class ChunkManager {
 
   constructor(
     private readonly scene: THREE.Scene,
+    private readonly world: RAPIER.World,
     private readonly seed: number,
     private readonly metrics: Metrics,
   ) {
@@ -63,6 +67,12 @@ export class ChunkManager {
     return sampleHeight(wx, wz);
   }
 
+  /** True once the terrain under this point can be stood on. */
+  hasGround(wx: number, wz: number): boolean {
+    const chunk = this.chunks.get(keyOf(Math.floor(wx / size), Math.floor(wz / size)));
+    return !!chunk?.collider;
+  }
+
   update(centre: THREE.Vector3, dt: number): void {
     const cx = Math.floor(centre.x / size);
     const cz = Math.floor(centre.z / size);
@@ -73,6 +83,7 @@ export class ChunkManager {
     }
     const integrated = this.integrateReady();
     this.requestMissing();
+    this.updateColliders();
     this.measure(integrated, dt);
   }
 
@@ -90,7 +101,7 @@ export class ChunkManager {
   private unloadDistant(): void {
     for (const [key, chunk] of this.chunks) {
       if (this.ringOf(chunk.key.cx, chunk.key.cz) <= viewRadius + 1) continue;
-      chunk.dispose();
+      this.release(chunk);
       this.chunks.delete(key);
     }
   }
@@ -113,12 +124,38 @@ export class ChunkManager {
       const chunk = new Chunk(cx, cz, lod);
       chunk.build(next.data);
       this.scene.add(chunk.mesh!);
-      old?.dispose();
+      if (old) this.release(old);
       this.chunks.set(key, chunk);
       this.metrics.mark('integration', performance.now() - start);
       integrated++;
     }
     return integrated;
+  }
+
+  private release(chunk: Chunk): void {
+    if (chunk.collider) this.colliders--;
+    chunk.removeCollider(this.world);
+    chunk.dispose();
+  }
+
+  /** Keeps physics terrain close to the player only, adding one chunk per frame. */
+  private updateColliders(): void {
+    for (const chunk of this.chunks.values()) {
+      if (!chunk.collider || this.ringOf(chunk.key.cx, chunk.key.cz) <= colliderRings) continue;
+      chunk.removeCollider(this.world);
+      this.colliders--;
+    }
+    for (const { dx, dz } of ring) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) > colliderRings) continue;
+      const chunk = this.chunks.get(keyOf(this.cx + dx, this.cz + dz));
+      if (!chunk || chunk.collider) continue;
+      const start = performance.now();
+      chunk.addCollider(this.world);
+      this.metrics.mark('collider', performance.now() - start);
+      this.colliders++;
+      break;
+    }
+    this.metrics.count('colliders', this.colliders);
   }
 
   private requestMissing(): void {
