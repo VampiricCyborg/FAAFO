@@ -15,6 +15,35 @@ body { font: 15px/1.5 system-ui, sans-serif; color: #fff; }
 #clock label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 #time { width: 200px; }
 
+#world-map { position: fixed; inset: 0; background: #26352c; }
+#world-map canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+#world-map canvas:active { cursor: grabbing; }
+#world-map div {
+  position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 12px;
+  align-items: center; padding: 8px 8px 8px 16px; border-radius: 8px; background: rgb(20 28 34 / 80%);
+}
+#world-map p { margin: 0; }
+#world-map button {
+  font: inherit; padding: 6px 14px; border: 1px solid rgb(255 255 255 / 35%); border-radius: 6px;
+  color: #fff; background: rgb(255 255 255 / 10%); cursor: pointer; white-space: nowrap;
+}
+#world-map button:hover { background: rgb(255 255 255 / 22%); }
+#world-map :focus-visible { outline: 2px solid #ffb347; outline-offset: 2px; }
+
+#wasted {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 12px; background: rgb(10 6 6 / 45%); pointer-events: none;
+  animation: wasted 0.5s ease-out;
+}
+#wasted strong {
+  font: 800 clamp(64px, 13vw, 190px)/1 Impact, 'Arial Narrow', sans-serif; letter-spacing: 0.04em;
+  color: #d3372c; text-shadow: 0 4px 24px rgb(0 0 0 / 70%);
+}
+#wasted span { font-size: 22px; text-shadow: 0 1px 6px #000; }
+@keyframes wasted { from { opacity: 0; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { #wasted { animation: none; } }
+.wasted #game { filter: grayscale(0.85) contrast(1.1); }
+
 #menu {
   position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 20px; background: rgb(14 22 28 / 60%);

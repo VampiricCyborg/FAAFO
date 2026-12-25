@@ -25,7 +25,8 @@ npm run build    # type-check and build to dist/
 | Mouse drag | Look around |
 | C | Hood view |
 | R | Put the car back on its wheels |
-| T | Return to the nearest road |
+| T | Return to the nearest road, or resume after a crash |
+| M | World map |
 | Esc | Pause |
 | F3 | Performance numbers |
 | F4 | Tune the car live |
@@ -33,6 +34,8 @@ npm run build    # type-check and build to dist/
 | G, then F | Free camera, then autopilot |
 
 If Chrome feels slow on a laptop with two graphics chips, set it to "High performance" in Windows Settings > System > Display > Graphics.
+
+Drive too fast and you can wreck the car. **Creative mode**, in the menu, turns that off and lets you travel by clicking the map.
 
 ## How it works
 
@@ -81,7 +84,7 @@ The game starts on Medium, so choose Low on integrated graphics. The build also 
 
 ## Not implemented
 
-- Trees and rocks have no collision; you can drive through them.
+- Trees and rocks have no real collision: below 110 km/h you drive through them, above it they wreck the car.
 - One biome, one vehicle, no traffic, no weather, no water, no interiors.
 - The hood view replaces a cockpit, because the car model has no interior.
 - Headlights. Night is lit by the moon.

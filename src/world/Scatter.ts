@@ -15,6 +15,12 @@ export function initScatter(seed: number): void {
   forest = createNoise2D(mulberry32(hashCoords(seed, 200, 0)));
 }
 
+/** How thick the forest is here: 0 open, 1 dense. */
+export function forestCover(wx: number, wz: number): number {
+  const wavelength = config.scatter.forestWavelength;
+  return forest(wx / wavelength, wz / wavelength) * 0.5 + 0.5;
+}
+
 export function buildScatter(seed: number, cx: number, cz: number): ScatterData {
   const { size } = config.chunk;
   const s = config.scatter;
@@ -40,7 +46,7 @@ export function buildScatter(seed: number, cx: number, cz: number): ScatterData 
       const y = sampleHeight(wx, wz);
       if (y > asset.maxAltitude) continue;
       if (slopeAt(wx, wz) > asset.maxSlope) continue;
-      const cover = forest(wx / s.forestWavelength, wz / s.forestWavelength) * 0.5 + 0.5;
+      const cover = forestCover(wx, wz);
       const thinning = Math.min(1, (asset.maxAltitude - y) / s.treelineBand);
       const odds = asset.clumped ? cover * cover * 1.6 * thinning : 0.6;
       if (chance > odds) continue;

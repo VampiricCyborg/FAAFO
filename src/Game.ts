@@ -13,6 +13,7 @@ import { load, save, type Quality } from './save/save';
 import { Hud } from './ui/hud';
 import { Minimap } from './ui/minimap';
 import { createTuningPanel } from './ui/tuning';
+import { WorldMap } from './ui/worldMap';
 import { Vehicle } from './vehicle/Vehicle';
 import { VehicleInput } from './vehicle/VehicleInput';
 import { ChunkManager } from './world/ChunkManager';
@@ -53,6 +54,7 @@ export class Game {
   private readonly audio = new CarAudio();
   private readonly hud: Hud;
   private readonly minimap: Minimap;
+  private readonly worldMap: WorldMap;
   private readonly applySize: () => void;
   private quality: Quality = config.session.defaultQuality;
   private volume = 0;
@@ -60,6 +62,8 @@ export class Game {
   private playing = false; // false on the title screen and while paused
   private started = false; // nothing worth saving before the first drive
   private sinceSave = 0;
+  private wasted = false;
+  private roofTime = 0;
 
   private lastTime = -1; // -1: no previous frame to measure from
   private accumulator = 0;
@@ -94,8 +98,10 @@ export class Game {
 
     window.addEventListener('keydown', (e) => {
       if (e.repeat || !this.playing) return;
+      if (this.wasted && e.code !== 'KeyT') return;
       if (e.code === 'KeyR') this.recover();
       if (e.code === 'KeyT') this.returnToRoad();
+      if (e.code === 'KeyM') this.openMap();
       if (e.code === 'KeyG') this.toggleFlying();
       if (e.code === 'F6') {
         e.preventDefault();
@@ -110,6 +116,7 @@ export class Game {
     window.addEventListener('pagehide', () => this.saveNow());
 
     this.minimap = new Minimap(this.roads);
+    this.worldMap = new WorldMap(seed, this.roads, (x, z) => this.travelTo(x, z));
     this.hud = new Hud({
       onNew: () => {
         this.spawn();
@@ -126,6 +133,9 @@ export class Game {
       onVolume: (volume) => {
         this.volume = volume;
         this.audio.setVolume(volume);
+      },
+      onCreative: (on) => {
+        if (on) this.setWasted(false);
       },
     });
 
@@ -159,7 +169,8 @@ export class Game {
     // Physics waits until there is terrain to stand on.
     const { fixedDt } = config.loop;
     const { position } = this.vehicle;
-    if (this.playing && this.chunks.hasGround(position.x, position.z)) {
+    const running = this.playing && !this.worldMap.isOpen; // the map pauses the drive
+    if (running && this.chunks.hasGround(position.x, position.z)) {
       this.accumulator += delta;
     } else {
       this.accumulator = 0;
@@ -170,7 +181,7 @@ export class Game {
     }
 
     this.chunks.update(this.flying ? this.camera.position : this.vehicle.position, delta);
-    if (this.playing) {
+    if (running) {
       if (this.hud.autoTime) this.setTime((this.timeOfDay + delta / config.session.dayLength) % 1);
       this.sinceSave += delta;
       if (this.sinceSave >= config.session.autosaveSeconds) this.saveNow();
@@ -181,7 +192,7 @@ export class Game {
     else this.chaseCamera.update(this.vehicle, delta);
     if (this.colliderLines.visible) this.updateColliderLines();
 
-    this.audio.update(this.vehicle, this.vehicleInput.state.throttle, this.playing);
+    this.audio.update(this.vehicle, this.vehicleInput.state.throttle, running && !this.wasted);
     this.hud.setSpeed(this.vehicle.speedKmh);
     const mapStart = performance.now();
     scratch.set(0, 0, 1).applyQuaternion(this.vehicle.visual.quaternion);
@@ -199,13 +210,39 @@ export class Game {
   };
 
   private step(dt: number): void {
-    if (this.flying) this.vehicleInput.release();
+    if (this.flying || this.wasted) this.vehicleInput.release();
     else this.vehicleInput.update(this.input, dt);
     this.vehicle.step(this.vehicleInput.state, this.world, dt);
     const start = performance.now();
     this.world.step();
     this.metrics.mark('rapier step', performance.now() - start);
     this.vehicle.afterStep();
+    if (!this.wasted && !this.flying && !this.hud.creative) this.checkCrash(dt);
+  }
+
+  private checkCrash(dt: number): void {
+    const { vehicle } = this;
+    const c = config.crash;
+    this.roofTime = vehicle.uprightness < 0.2 ? this.roofTime + dt : 0;
+    let wrecked = vehicle.impact > c.impact || this.roofTime > c.roofSeconds;
+    if (!wrecked && vehicle.speedKmh > c.scatterKmh) {
+      const { x, y, z } = vehicle.position;
+      scratch.set(0, 0, 1).applyQuaternion(vehicle.rotation).setY(0).normalize();
+      if (this.chunks.hitsScatter(x, y, z, scratch.x, scratch.z)) {
+        wrecked = true;
+        vehicle.loseSpeed(c.scatterSpeedKept);
+      }
+    }
+    if (wrecked) {
+      this.setWasted(true);
+      this.audio.wreck();
+    }
+  }
+
+  private setWasted(wasted: boolean): void {
+    this.wasted = wasted;
+    this.roofTime = 0;
+    this.hud.showWasted(wasted);
   }
 
   private play(): void {
@@ -296,6 +333,24 @@ export class Game {
     const way = scratch.x * alongX + scratch.z * alongZ < 0 ? -1 : 1;
     scratch.set(x, sampleHeight(x, z) + config.vehicle.spawnHeight, z);
     this.vehicle.resetTo(scratch, Math.atan2(alongX * way, alongZ * way));
+    this.setWasted(false);
+    this.chaseCamera.snap();
+  }
+
+  private openMap(): void {
+    const { position, rotation } = this.vehicle;
+    scratch.set(0, 0, 1).applyQuaternion(rotation);
+    const heading = Math.atan2(scratch.x, scratch.z);
+    this.worldMap.open({ x: position.x, z: position.z, heading }, this.hud.creative);
+  }
+
+  /** Drops the car anywhere in the world, facing the way it was. Physics waits for the ground to load. */
+  private travelTo(x: number, z: number): void {
+    scratch.set(0, 0, 1).applyQuaternion(this.vehicle.rotation);
+    const heading = Math.atan2(scratch.x, scratch.z);
+    scratch.set(x, sampleHeight(x, z) + config.vehicle.spawnHeight, z);
+    this.vehicle.resetTo(scratch, heading);
+    if (this.flying) this.toggleFlying();
     this.chaseCamera.snap();
   }
 

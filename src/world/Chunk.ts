@@ -82,6 +82,7 @@ export class Chunk {
     data.scatter.forEach((matrices, type) => {
       if (matrices.length === 0) return;
       const mesh = new THREE.InstancedMesh(scatterGeometries[type], scatterMaterial, 0);
+      mesh.userData.solid = config.scatter.assets[type]!.solid;
       mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
       mesh.boundingSphere = geometry.boundingSphere!.clone();
       mesh.boundingSphere.radius += config.scatter.maxHeight;
@@ -101,6 +102,33 @@ export class Chunk {
       mesh.visible = mesh.count > 0;
       mesh.castShadow = ring <= s.shadowRings;
     }
+  }
+
+  /**
+   * Whether a car at this world position, facing (fx, fz), overlaps a visible tree or rock.
+   * `halfWidth` and `halfLength` are the car's.
+   */
+  hitsScatter(
+    x: number, y: number, z: number, fx: number, fz: number, halfWidth: number, halfLength: number,
+  ): boolean {
+    const px = x - this.key.cx * config.chunk.size;
+    const pz = z - this.key.cz * config.chunk.size;
+    for (const mesh of this.scatter) {
+      const m = mesh.instanceMatrix.array;
+      const solid = mesh.userData.solid as number;
+      for (let i = 0; i < mesh.count * 16; i += 16) {
+        const dx = m[i + 12]! - px;
+        const dz = m[i + 14]! - pz;
+        const scale = m[i + 5]!;
+        const radius = solid * scale;
+        if (
+          Math.abs(dx * fx + dz * fz) < halfLength + radius &&
+          Math.abs(dx * fz - dz * fx) < halfWidth + radius &&
+          y < m[i + 13]! + scale
+        ) return true;
+      }
+    }
+    return false;
   }
 
   /** Physics terrain with the same vertices and triangles as the mesh. */

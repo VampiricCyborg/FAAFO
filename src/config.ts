@@ -93,14 +93,14 @@ export const config = {
     forestWavelength: 420,
     treelineBand: 60,
     groups: [[0], [1, 2], [3, 4, 5]], // indices into assets
-    // Slopes in radians, altitudes and gaps in metres.
+    // Slopes in radians, altitudes and gaps in metres. Solid: radius the car can hit, times scale.
     assets: [
-      { model: 'tree_pineTallA_detailed', attempts: 80, clumped: true, scaleMin: 5, scaleMax: 9, maxSlope: 0.55, maxAltitude: 165, roadGap: 4, sink: 0.03 },
-      { model: 'tree_pineRoundC', attempts: 90, clumped: true, scaleMin: 5, scaleMax: 8, maxSlope: 0.5, maxAltitude: 130, roadGap: 5, sink: 0.03 },
-      { model: 'tree_pineDefaultA', attempts: 90, clumped: true, scaleMin: 4, scaleMax: 8, maxSlope: 0.55, maxAltitude: 155, roadGap: 4, sink: 0.03 },
-      { model: 'rock_largeA', attempts: 22, clumped: false, scaleMin: 2, scaleMax: 5, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12 },
-      { model: 'rock_largeC', attempts: 22, clumped: false, scaleMin: 1.5, scaleMax: 4, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12 },
-      { model: 'rock_tallC', attempts: 16, clumped: false, scaleMin: 2, scaleMax: 5, maxSlope: 0.45, maxAltitude: 230, roadGap: 6, sink: 0.14 },
+      { model: 'tree_pineTallA_detailed', attempts: 80, clumped: true, scaleMin: 5, scaleMax: 9, maxSlope: 0.55, maxAltitude: 165, roadGap: 4, sink: 0.03, solid: 0.05 },
+      { model: 'tree_pineRoundC', attempts: 90, clumped: true, scaleMin: 5, scaleMax: 8, maxSlope: 0.5, maxAltitude: 130, roadGap: 5, sink: 0.03, solid: 0.05 },
+      { model: 'tree_pineDefaultA', attempts: 90, clumped: true, scaleMin: 4, scaleMax: 8, maxSlope: 0.55, maxAltitude: 155, roadGap: 4, sink: 0.03, solid: 0.05 },
+      { model: 'rock_largeA', attempts: 22, clumped: false, scaleMin: 2, scaleMax: 5, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12, solid: 0.3 },
+      { model: 'rock_largeC', attempts: 22, clumped: false, scaleMin: 1.5, scaleMax: 4, maxSlope: 0.5, maxAltitude: 230, roadGap: 5, sink: 0.12, solid: 0.3 },
+      { model: 'rock_tallC', attempts: 16, clumped: false, scaleMin: 2, scaleMax: 5, maxSlope: 0.45, maxAltitude: 230, roadGap: 6, sink: 0.14, solid: 0.3 },
     ],
     // Colours for the models' materials, by name.
     palette: {
@@ -142,10 +142,12 @@ export const config = {
     inertiaScale: 1.2,
     rollInertiaScale: 1.6,
     centreOfMassY: -0.3, // below the middle of the body
-    angularDamping: 0.6,
+    angularDamping: 2.5,
     // Only with all four wheels off the ground: stops jumps turning into rollovers.
     airAngularDamping: 4,
     airLevelling: 8000, // N m, towards upright
+    airCalmKmh: 85, // both fade out between these speeds: fast jumps are dangerous
+    airWildKmh: 125,
     halfWidth: 1.05,
     halfHeight: 0.5,
     halfLength: 1.95,
@@ -171,21 +173,37 @@ export const config = {
     driveFront: 0.4, // share of engine force; the rest goes to the rear
     airDrag: 0.6,
     coastDeceleration: 0.9,
-    brakeForce: 13000,
+    brakeForce: 17000,
     brakeFront: 0.6,
     handbrakeForce: 9000,
     handbrakeGrip: 0.55, // sliding grip of the locked rear wheels
     holdSpeed: 0.7, // m/s
-    tyreGrip: 1.15,
+    tyreGrip: 1.6,
     tyreStiffness: 27, // per metre of tread deflection, times load
     tyreDamping: 2.2,
     tyreRelaxation: 0.4,
     rollInfluence: 0.35, // 0: never leans, 1: full physical lever arm
     maxSteer: 0.6,
+    steerGrip: 1.35, // cornering, in g, that a held key asks for; below tyreGrip, so it rarely slides
     steerSlip: 0.05,
-    steerRate: 3,
-    steerReturnRate: 6,
+    steerRate: 5,
+    steerReturnRate: 9,
     pedalRate: 6,
+  },
+  // What wrecks the car, outside creative mode.
+  crash: {
+    impact: 19, // m/s lost in one physics step
+    roofSeconds: 2,
+    scatterHalfWidth: 0.6, // narrower than the car, so clipping one is forgiven
+    scatterKmh: 110, // slower than this, the car passes through trees and rocks
+    scatterSpeedKept: 0.15,
+    lines: [
+      'The mountain always wins.',
+      'Speed has a price. You just paid it.',
+      'Fast. Fearless. Finished.',
+      'Gravity sends its regards.',
+      'Legends never brake. That is why they are legends, and not drivers.',
+    ],
   },
   // Fits Kenney's SUV to the physics body above.
   carModel: {
@@ -237,6 +255,25 @@ export const config = {
   minimap: {
     size: 180, // pixels
     range: 420, // metres from the middle to the edge
+  },
+  // The full-screen map, opened with M.
+  worldMap: {
+    tilePixels: 128,
+    startScale: 4, // metres per pixel
+    minScale: 0.75,
+    maxScale: 24,
+    minLevel: 0, // tiles are drawn at 2^level metres per pixel
+    maxLevel: 5,
+    zoomSpeed: 0.0012,
+    maxTiles: 500,
+    maxWorkers: 4,
+    maxInFlight: 3, // per worker
+    clickSlack: 6, // pixels the pointer may move and still count as a click
+    low: [124, 150, 74],
+    high: [168, 160, 104],
+    forest: [54, 92, 52],
+    rock: [138, 124, 108],
+    snow: [240, 245, 252],
   },
   audio: {
     gearTops: [35, 65, 95, 125, 150], // km/h

@@ -82,6 +82,20 @@ export class ChunkManager {
     return !!chunk?.collider;
   }
 
+  /** Whether a car here, facing the unit direction (fx, fz), overlaps a tree or rock. */
+  hitsScatter(x: number, y: number, z: number, fx: number, fz: number): boolean {
+    const { halfLength } = config.vehicle;
+    const { scatterHalfWidth } = config.crash;
+    // Look around the nose and the tail: the car may straddle two chunks.
+    for (let end = -1; end <= 1; end += 2) {
+      const cx = Math.floor((x + fx * halfLength * end) / size);
+      const cz = Math.floor((z + fz * halfLength * end) / size);
+      const chunk = this.chunks.get(keyOf(cx, cz));
+      if (chunk?.hitsScatter(x, y, z, fx, fz, scatterHalfWidth, halfLength)) return true;
+    }
+    return false;
+  }
+
   setQuality(viewRadius: number, scatterDensity: number): void {
     this.viewRadius = viewRadius;
     this.scatterDensity = scatterDensity;

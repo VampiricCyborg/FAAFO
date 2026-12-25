@@ -18,8 +18,11 @@ interface Nodes {
 
 export class CarAudio {
   private nodes: Nodes | null = null;
+  private volume = 0;
+  private nextLine = 0;
 
   setVolume(volume: number): void {
+    this.volume = volume;
     if (volume > 0) {
       this.nodes ??= this.create();
       void this.nodes.context.resume();
@@ -54,7 +57,36 @@ export class CarAudio {
     tyreGain.gain.setTargetAtTime(on * vehicle.skid * 0.25, now, 0.06);
   }
 
+  /** A deep boom, then a line from the browser's own speech voice. Silent when sound is off. */
+  wreck(): void {
+    if (!this.nodes || this.volume === 0) return;
+    const { context, master } = this.nodes;
+    const now = context.currentTime;
+    const boom = new OscillatorNode(context, { type: 'sine', frequency: 95 });
+    const gain = new GainNode(context, { gain: 0.7 });
+    boom.frequency.exponentialRampToValueAtTime(32, now + 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+    boom.connect(gain).connect(master);
+    boom.start();
+    boom.stop(now + 1.6);
+
+    if (!('speechSynthesis' in window)) return;
+    const { lines } = config.crash;
+    const line = new SpeechSynthesisUtterance(lines[this.nextLine++ % lines.length]);
+    // Only voices on this computer; a deep English one if there is a choice.
+    const voices = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith('en'));
+    line.voice = voices.find((v) => /david|mark|guy|daniel|george/i.test(v.name)) ?? voices[0] ?? null;
+    line.lang = 'en-US';
+    line.pitch = 0.2;
+    line.rate = 0.8;
+    line.volume = Math.min(1, this.volume * 1.5);
+    speechSynthesis.cancel();
+    speechSynthesis.speak(line);
+  }
+
   private create(): Nodes {
+    // Browsers load the voice list on first request, so ask early.
+    if ('speechSynthesis' in window) speechSynthesis.getVoices();
     const context = new AudioContext();
     const master = new GainNode(context, { gain: 0 });
     master.connect(context.destination);

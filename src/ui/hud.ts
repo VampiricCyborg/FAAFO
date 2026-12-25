@@ -7,9 +7,11 @@ export interface HudEvents {
   onTime(time: number): void;
   onQuality(quality: Quality): void;
   onVolume(volume: number): void;
+  onCreative(on: boolean): void;
 }
 
 const DEFAULT_VOLUME = 0.6;
+const CREATIVE_KEY = 'faafo.creative'; // a preference, so not part of the save
 
 /** Speed, time slider, title screen and pause menu. The markup is in index.html. */
 export class Hud {
@@ -22,6 +24,8 @@ export class Hud {
   private readonly continueButton = element('continue');
   private readonly quality = element<HTMLSelectElement>('quality');
   private readonly sound = element('sound');
+  private readonly creativeBox = element<HTMLInputElement>('creative');
+  private readonly wasted = element('wasted');
   private shownSpeed = -1;
   private started = false;
   private volume = 0;
@@ -44,8 +48,21 @@ export class Hud {
       this.setVolume(this.volume > 0 ? 0 : DEFAULT_VOLUME);
       events.onVolume(this.volume);
     });
+    try {
+      this.creativeBox.checked = localStorage.getItem(CREATIVE_KEY) === '1';
+    } catch {
+      // Storage is blocked: start in the normal mode.
+    }
+    this.creativeBox.addEventListener('change', () => {
+      try {
+        localStorage.setItem(CREATIVE_KEY, this.creative ? '1' : '0');
+      } catch {
+        // The choice still holds until the page closes.
+      }
+      events.onCreative(this.creative);
+    });
     // Give the keyboard back to the car after using a control.
-    for (const control of [this.time, this.auto, this.quality, this.sound]) {
+    for (const control of [this.time, this.auto, this.quality, this.sound, this.creativeBox]) {
       control.addEventListener('change', () => control.blur());
       control.addEventListener('pointerup', () => setTimeout(() => control !== this.quality && control.blur()));
     }
@@ -53,6 +70,16 @@ export class Hud {
 
   get autoTime(): boolean {
     return this.auto.checked;
+  }
+
+  /** Free travel from the map, and nothing wrecks the car. */
+  get creative(): boolean {
+    return this.creativeBox.checked;
+  }
+
+  showWasted(on: boolean): void {
+    this.wasted.hidden = !on;
+    document.body.classList.toggle('wasted', on);
   }
 
   showTitle(canContinue: boolean): void {
