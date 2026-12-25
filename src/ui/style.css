@@ -13,7 +13,9 @@ body { font: 15px/1.5 system-ui, sans-serif; color: #fff; }
   border-radius: 8px; background: rgb(20 28 34 / 55%);
 }
 #clock label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-#time { width: 200px; }
+#time { width: 160px; }
+#weather-strength { width: 90px; }
+#weather { font: inherit; }
 
 #world-map { position: fixed; inset: 0; background: #26352c; }
 #world-map canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }

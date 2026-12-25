@@ -85,7 +85,7 @@ The game starts on Medium, so choose Low on integrated graphics. The build also 
 ## Not implemented
 
 - Trees and rocks have no real collision: below 110 km/h you drive through them, above it they wreck the car.
-- One biome, one vehicle, no traffic, no weather, no water, no interiors.
+- One biome, one vehicle, no traffic, no water, no interiors.
 - The hood view replaces a cockpit, because the car model has no interior.
 - Headlights. Night is lit by the moon.
 - Touch and gamepad input.

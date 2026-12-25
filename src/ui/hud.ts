@@ -1,3 +1,5 @@
+import { config } from '../config';
+import type { WeatherKind } from '../environment/Weather';
 import type { Quality } from '../save/save';
 
 export interface HudEvents {
@@ -8,6 +10,7 @@ export interface HudEvents {
   onQuality(quality: Quality): void;
   onVolume(volume: number): void;
   onCreative(on: boolean): void;
+  onWeather(kind: WeatherKind, intensity: number): void;
 }
 
 const DEFAULT_VOLUME = 0.6;
@@ -18,6 +21,9 @@ export class Hud {
   private readonly speed = element('speed');
   private readonly time = element<HTMLInputElement>('time');
   private readonly auto = element<HTMLInputElement>('auto-time');
+  private readonly weather = element<HTMLSelectElement>('weather');
+  private readonly strength = element<HTMLInputElement>('weather-strength');
+  private readonly autoWeatherBox = element<HTMLInputElement>('auto-weather');
   private readonly menu = element('menu');
   private readonly title = element('title-actions');
   private readonly paused = element('pause-actions');
@@ -45,6 +51,17 @@ export class Hud {
       if (e.code === 'Escape' && !e.repeat && this.started) this.setPaused(this.menu.hidden === true);
     });
     this.time.addEventListener('input', () => events.onTime(this.time.valueAsNumber));
+    const chooseWeather = (): void => {
+      const kind = this.weather.value as WeatherKind;
+      if (kind !== 'clear' && this.strength.valueAsNumber === 0) {
+        this.strength.valueAsNumber = config.weather.defaultIntensity;
+      }
+      this.strength.disabled = kind === 'clear';
+      this.autoWeatherBox.checked = false;
+      events.onWeather(kind, kind === 'clear' ? 0 : this.strength.valueAsNumber);
+    };
+    this.weather.addEventListener('change', chooseWeather);
+    this.strength.addEventListener('input', chooseWeather);
     this.quality.addEventListener('change', () => events.onQuality(this.quality.value as Quality));
     this.sound.addEventListener('click', () => {
       this.setVolume(this.volume > 0 ? 0 : DEFAULT_VOLUME);
@@ -64,14 +81,24 @@ export class Hud {
       events.onCreative(this.creative);
     });
     // Give the keyboard back to the car after using a control.
-    for (const control of [this.time, this.auto, this.quality, this.sound, this.creativeBox]) {
+    for (const control of [this.time, this.auto, this.weather, this.strength, this.autoWeatherBox, this.quality, this.sound, this.creativeBox]) {
       control.addEventListener('change', () => control.blur());
-      control.addEventListener('pointerup', () => setTimeout(() => control !== this.quality && control.blur()));
+      control.addEventListener('pointerup', () => setTimeout(() => control !== this.quality && control !== this.weather && control.blur()));
     }
   }
 
   get autoTime(): boolean {
     return this.auto.checked;
+  }
+
+  get autoWeather(): boolean {
+    return this.autoWeatherBox.checked;
+  }
+
+  setWeather(kind: WeatherKind, intensity: number): void {
+    if (this.weather.value !== kind) this.weather.value = kind;
+    this.strength.disabled = kind === 'clear';
+    if (Math.abs(this.strength.valueAsNumber - intensity) > 0.01) this.strength.valueAsNumber = intensity;
   }
 
   /** Free travel from the map, and nothing wrecks the car. */

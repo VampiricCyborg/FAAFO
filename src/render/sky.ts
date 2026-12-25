@@ -29,6 +29,7 @@ export class Sky {
   readonly sun = new THREE.DirectionalLight();
   private readonly fill = new THREE.HemisphereLight();
   private readonly fog = new THREE.FogExp2(0, 0.002);
+  private clearDensity = 0.002;
   private readonly direction = new THREE.Vector3(); // towards the sun
   private readonly lightDirection = new THREE.Vector3(); // never below the horizon
   private readonly dome: THREE.Mesh;
@@ -97,7 +98,17 @@ export class Sky {
 
   /** Fog thick enough that terrain fades out before it ends. */
   setViewDistance(metres: number): void {
-    this.fog.density = config.sky.fogReach / metres;
+    this.clearDensity = config.sky.fogReach / metres;
+  }
+
+  /** Bad weather thickens the fog. Both are 0..1. */
+  setWeather(wetness: number, snowCover: number): void {
+    const { wetFog, snowFog } = config.weather;
+    this.fog.density = this.clearDensity * (1 + wetness * wetFog + snowCover * snowFog);
+  }
+
+  get horizon(): THREE.Color {
+    return this.fog.color;
   }
 
   /** Zero turns shadows off. */

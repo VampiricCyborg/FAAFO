@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { config, TERRAIN_VERSION } from './config';
 import { ChaseCamera } from './camera/ChaseCamera';
 import { FlyCamera } from './camera/FlyCamera';
+import { Weather } from './environment/Weather';
 import { Input } from './core/Input';
 import { Metrics } from './core/Metrics';
 import { CarAudio } from './audio/CarAudio';
-import { setTerrainDetail } from './render/materials';
+import { groundWeather, setTerrainDetail } from './render/materials';
 import { createRenderer, handleResize } from './render/renderer';
 import { Sky } from './render/sky';
 import { load, save, terrainChanged, type Quality } from './save/save';
@@ -30,6 +31,7 @@ export class Game {
   readonly metrics = new Metrics();
   readonly roads: RoadData;
   readonly sky: Sky;
+  readonly weather: Weather;
 
   private readonly input = new Input();
   private readonly vehicleInput = new VehicleInput();
@@ -83,6 +85,7 @@ export class Game {
     );
 
     this.sky = new Sky(this.scene);
+    this.weather = new Weather(this.scene, seed);
 
     this.chunks = new ChunkManager(this.scene, this.world, this.metrics, seed, this.roads);
     this.scene.add(createRoadMeshes(this.roads));
@@ -139,6 +142,10 @@ export class Game {
         this.volume = volume;
         this.audio.setVolume(volume);
       },
+      onWeather: (kind, intensity) => {
+        this.weather.kind = kind;
+        this.weather.intensity = intensity;
+      },
       onCreative: (on) => {
         if (on) this.setWasted(false);
       },
@@ -155,6 +162,10 @@ export class Game {
         this.vehicle.placeAt(scratch.fromArray(saved.car.p), new THREE.Quaternion(...saved.car.q));
       }
       this.timeOfDay = saved.timeOfDay;
+      if (saved.weather) {
+        this.weather.restore(saved.weather.kind, saved.weather.intensity);
+        this.hud.setWeather(saved.weather.kind, saved.weather.intensity);
+      }
       this.quality = saved.settings.quality;
       this.volume = saved.settings.volume;
       // Browsers allow sound only after a click; any click on the menu will do.
@@ -196,10 +207,20 @@ export class Game {
       this.sinceSave += delta;
       if (this.sinceSave >= config.session.autosaveSeconds) this.saveNow();
     }
+    const { weather } = this;
+    weather.automatic = this.hud.autoWeather;
+    weather.update(running ? delta : 0);
+    if (weather.automatic) this.hud.setWeather(weather.kind, weather.intensity);
+    groundWeather.wetness.value = weather.wetness;
+    groundWeather.snowCover.value = weather.snowCover;
+    this.sky.setWeather(weather.wetness, weather.snowCover);
     this.sky.follow(position);
     this.vehicle.syncVisuals(this.accumulator / fixedDt);
     if (this.flying) this.flyCamera.update(this.input, delta);
     else this.chaseCamera.update(this.vehicle, delta);
+    weather.updateParticles(
+      this.camera, this.renderer.domElement.height, this.sky.horizon, running ? delta : 0,
+    );
     if (this.colliderLines.visible) this.updateColliderLines();
 
     this.audio.update(this.vehicle, this.vehicleInput.state.throttle, running && !this.wasted);
@@ -222,6 +243,7 @@ export class Game {
   private step(dt: number): void {
     if (this.flying || this.wasted) this.vehicleInput.release();
     else this.vehicleInput.update(this.input, dt);
+    this.vehicle.surfaceGrip = this.weather.grip;
     this.vehicle.step(this.vehicleInput.state, this.world, dt);
     const start = performance.now();
     this.world.step();
@@ -272,6 +294,7 @@ export class Game {
     const q = config.quality[quality];
     this.chunks.setQuality(q.viewRadius, q.scatterDensity);
     this.sky.setViewDistance(q.viewRadius * config.chunk.size);
+    this.weather.setParticleLimit(q.weatherParticles);
     this.sky.setShadowMapSize(q.shadowMapSize);
     setTerrainDetail(q.detail);
     this.applySize();
@@ -287,6 +310,7 @@ export class Game {
       seed: config.world.seed,
       car: { p: [p.x, p.y, p.z], q: [r.x, r.y, r.z, r.w] },
       timeOfDay: this.timeOfDay,
+      weather: { kind: this.weather.kind, intensity: this.weather.intensity },
       settings: { quality: this.quality, volume: this.volume },
     });
   }

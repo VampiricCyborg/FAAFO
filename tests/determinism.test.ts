@@ -172,6 +172,7 @@ describe('save', () => {
     seed: 5,
     car: { p: [1.5, -2, 3], q: [0, 0.6, 0, 0.8] },
     timeOfDay: 0.4,
+    weather: { kind: 'snow', intensity: 0.7 },
     settings: { quality: 'high', volume: 0.5 },
   };
   const store = (value: string): void => void storage.set('faafo.save', value);
@@ -186,6 +187,11 @@ describe('save', () => {
     const old: SaveV1 = { ...rest, version: 1 };
     store(JSON.stringify(old));
     expect(load()).toEqual({ ...good, terrainVersion: 1 });
+  });
+
+  it('reads saves from before weather', () => {
+    store(JSON.stringify({ ...good, weather: undefined }));
+    expect(load()).toEqual({ ...good, weather: undefined });
   });
 
   it('knows when the terrain has changed', () => {
@@ -205,6 +211,7 @@ describe('save', () => {
       JSON.stringify({ ...good, terrainVersion: undefined }),
       JSON.stringify({ ...good, car: undefined }),
       JSON.stringify({ ...good, car: { ...good.car, p: [1, null, 3] } }),
+      JSON.stringify({ ...good, weather: { kind: 'hail', intensity: 1 } }),
       JSON.stringify({ ...good, settings: { quality: 'ultra', volume: 0 } }),
     ]) {
       store(bad);

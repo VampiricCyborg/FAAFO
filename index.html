@@ -17,6 +17,16 @@
         <input id="time" type="range" min="0" max="1" step="0.001" />
       </label>
       <label><input id="auto-time" type="checkbox" /> Let time pass</label>
+      <label>
+        Weather
+        <select id="weather">
+          <option value="clear">Clear</option>
+          <option value="rain">Rain</option>
+          <option value="snow">Snow</option>
+        </select>
+      </label>
+      <input id="weather-strength" type="range" min="0" max="1" step="0.01" value="0.6" aria-label="Weather strength" disabled />
+      <label><input id="auto-weather" type="checkbox" /> Let weather change</label>
     </div>
 
     <div id="notice" role="status" hidden></div>

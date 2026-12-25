@@ -2,12 +2,13 @@ import { config } from '../config';
 
 /** Live editor for every number in config.vehicle, toggled with F4. */
 export function createTuningPanel(onChange: () => void): void {
-  const values: Record<string, number> = config.vehicle;
+  const values = config.vehicle as unknown as Record<string, number>;
   const panel = document.createElement('div');
   panel.id = 'tuning';
   panel.hidden = true;
 
   for (const key of Object.keys(values)) {
+    if (typeof values[key] !== 'number') continue;
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'number';

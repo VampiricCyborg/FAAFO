@@ -45,6 +45,9 @@ export class Vehicle {
   readonly wheelVisuals: THREE.Object3D[] = [];
   readonly body: RAPIER.RigidBody;
 
+  /** Share of dry grip left by the weather, set before each step. */
+  surfaceGrip = 1;
+
   private readonly prevPosition = new THREE.Vector3();
   private readonly prevRotation = new THREE.Quaternion();
   private readonly wheels: Wheel[] = [];
@@ -157,12 +160,12 @@ export class Vehicle {
     let brake = 0;
     if (input.throttle > 0) {
       if (speed < -1) brake = input.throttle;
-      else engine = input.throttle * (v.engineForce * (1 - (Math.max(0, speed) / top) ** 3) + drag);
+      else engine = input.throttle * (v.engineForce * this.surfaceGrip * (1 - (Math.max(0, speed) / top) ** 3) + drag);
     }
     if (input.brake > 0) {
       if (speed > 1) brake = input.brake;
       else if (input.throttle === 0) {
-        engine = -input.brake * v.reverseForce * Math.max(0, 1 + speed / v.reverseSpeed);
+        engine = -input.brake * v.reverseForce * this.surfaceGrip * Math.max(0, 1 + speed / v.reverseSpeed);
       }
     }
     const coasting = input.throttle === 0 && input.brake === 0;
@@ -171,7 +174,7 @@ export class Vehicle {
     const parked = slow && (coasting || input.handbrake);
 
     // At speed, allow only as much lock as the tyres can use.
-    const grip = Math.atan((v.wheelbase * v.steerGrip * GRAVITY) / Math.max(1, speed * speed));
+    const grip = Math.atan((v.wheelbase * v.steerGrip * this.surfaceGrip * GRAVITY) / Math.max(1, speed * speed));
     this.steerAngle = input.steer * Math.min(v.maxSteer, grip + v.steerSlip);
 
     // Forces, not impulses: Rapier then spreads them over its substeps exactly
@@ -263,7 +266,7 @@ export class Vehicle {
       }
 
       // Friction circle: braking, driving and cornering share the same grip.
-      const limit = load * v.tyreGrip * (locked && !slow ? v.handbrakeGrip : 1);
+      const limit = load * v.tyreGrip * this.surfaceGrip * (locked && !slow ? v.handbrakeGrip : 1);
       const total = Math.hypot(forceLong, forceSide);
       if (total > limit) {
         if (!slow) sliding += 0.25;

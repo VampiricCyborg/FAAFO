@@ -28,6 +28,9 @@ export const terrainMaterial = new THREE.MeshStandardMaterial({ roughness: 1 });
 const defines: Record<string, string> = { DETAIL: '' };
 terrainMaterial.defines = defines;
 
+/** Wetness and snow cover, 0..1, shared with every terrain chunk. */
+export const groundWeather = { wetness: { value: 0 }, snowCover: { value: 0 } };
+
 /** Bump maps and extra rock samples, off on low quality. */
 export function setTerrainDetail(on: boolean): void {
   if (on === 'DETAIL' in defines) return;
@@ -38,7 +41,10 @@ export function setTerrainDetail(on: boolean): void {
 
 terrainMaterial.onBeforeCompile = (shader) => {
   const m = config.terrainMaterial;
-  Object.assign(shader.uniforms, {
+  Object.assign(shader.uniforms, groundWeather, {
+    wetTint: { value: new THREE.Color(config.weather.wetTint) },
+    wetRoughness: { value: config.weather.wetRoughness },
+    snowLineDrop: { value: config.weather.snowLineDrop },
     grassMap: { value: textures.get('grass') },
     rockMap: { value: textures.get('rock') },
     snowMap: { value: textures.get('snow') },
@@ -69,6 +75,8 @@ terrainMaterial.onBeforeCompile = (shader) => {
       uniform sampler2D grassMap, rockMap, snowMap, grassNormal, rockNormal;
       uniform vec3 grassTint, dryTint, rockTint, snowTint, tiling;
       uniform vec2 snowLine, rockSlope;
+      uniform vec3 wetTint;
+      uniform float wetness, snowCover, wetRoughness, snowLineDrop;
       // Rock is projected along three axes, so cliffs do not stretch it.
       vec3 triplanarWeights(vec3 n) {
         vec3 w = pow(abs(n), vec3(5.0));
@@ -104,9 +112,15 @@ terrainMaterial.onBeforeCompile = (shader) => {
 
       float detail = (grassFine.g - 0.25) * 0.25 + (patches - 0.6) * 0.1;
       float rockiness = 1.0 - smoothstep(rockSlope.x, rockSlope.y, upN.y + detail);
-      float snowiness = smoothstep(snowLine.x, snowLine.y, vWorld.y + detail * 120.0)
+      float snowiness = smoothstep(snowLine.x, snowLine.y, vWorld.y + detail * 120.0 + snowCover * snowLineDrop)
         * smoothstep(0.55, 0.8, upN.y);
-      diffuseColor.rgb = mix(mix(grass, rock, rockiness), snow, snowiness);`,
+      vec3 bare = mix(grass, rock, rockiness) * mix(vec3(1.0), wetTint, wetness);
+      diffuseColor.rgb = mix(bare, snow, snowiness);`,
+    )
+    .replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, wetRoughness, wetness * (1.0 - snowiness));`,
     )
     .replace(
       '#include <normal_fragment_maps>',

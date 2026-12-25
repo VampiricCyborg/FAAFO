@@ -138,6 +138,29 @@ export const config = {
       { elevation: 1, zenith: 0x2a6cc0, horizon: 0xb9d3e8, sun: 0xfff4e2, sunIntensity: 4, fillIntensity: 1.5 },
     ],
   },
+  weather: {
+    // Seconds for the ground to cover about two thirds of a change.
+    wetSeconds: 12,
+    drySeconds: 60,
+    coverSeconds: 20,
+    meltSeconds: 75,
+    boxHalf: 24, // metres around the camera that hold particles
+    boxHalfHeight: 14,
+    rainFall: 26, // m/s
+    rainWind: 3.5,
+    snowFall: 1.7,
+    snowWind: 0.8,
+    snowDrift: 1.1,
+    snowDriftRate: 1.3,
+    wetFog: 1.5, // share of extra fog when soaked
+    snowFog: 1,
+    wetTint: 0x8f979e, // multiplies the ground colour
+    wetRoughness: 0.35,
+    snowLineDrop: 210, // metres the snow line comes down under full cover
+    defaultIntensity: 0.6,
+    cycleSeconds: 200, // automatic weather
+    changeSeconds: 25,
+  },
   physics: {
     gravity: -9.81,
     colliderRings: 2, // chunks around the player with physics terrain
@@ -187,6 +210,7 @@ export const config = {
     handbrakeGrip: 0.55, // sliding grip of the locked rear wheels
     holdSpeed: 0.7, // m/s
     tyreGrip: 1.6,
+    gripMultiplier: { clear: 1, wet: 0.78, snow: 0.55 }, // blended by wetness and snow cover
     tyreStiffness: 27, // per metre of tread deflection, times load
     tyreDamping: 2.2,
     tyreRelaxation: 0.4,
@@ -251,9 +275,9 @@ export const config = {
     lookSpeed: 0.003,
   },
   quality: {
-    low: { viewRadius: 5, scatterDensity: 0.4, shadowMapSize: 0, maxPixelRatio: 0.7, detail: false },
-    medium: { viewRadius: 6, scatterDensity: 0.75, shadowMapSize: 1024, maxPixelRatio: 1, detail: true },
-    high: { viewRadius: 8, scatterDensity: 1, shadowMapSize: 2048, maxPixelRatio: 1.25, detail: true },
+    low: { weatherParticles: 1500, viewRadius: 5, scatterDensity: 0.4, shadowMapSize: 0, maxPixelRatio: 0.7, detail: false },
+    medium: { weatherParticles: 4000, viewRadius: 6, scatterDensity: 0.75, shadowMapSize: 1024, maxPixelRatio: 1, detail: true },
+    high: { weatherParticles: 8000, viewRadius: 8, scatterDensity: 1, shadowMapSize: 2048, maxPixelRatio: 1.25, detail: true },
   },
   session: {
     defaultQuality: 'medium' as const,

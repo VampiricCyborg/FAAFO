@@ -1,4 +1,5 @@
 import { TERRAIN_VERSION } from '../config';
+import type { WeatherKind } from '../environment/Weather';
 
 const KEY = 'faafo.save';
 
@@ -15,6 +16,7 @@ export interface SaveV1 {
 export interface SaveV2 extends Omit<SaveV1, 'version'> {
   version: 2;
   terrainVersion: number;
+  weather?: { kind: WeatherKind; intensity: number }; // absent in saves from before weather
 }
 
 export function save(s: SaveV2): void {
@@ -68,6 +70,10 @@ function hasSharedFields(v: Record<string, unknown>): boolean {
     (v.settings.quality === 'low' ||
       v.settings.quality === 'medium' ||
       v.settings.quality === 'high') &&
-    isUnit(v.settings.volume)
+    isUnit(v.settings.volume) &&
+    (v.weather === undefined ||
+      (isRecord(v.weather) &&
+        (v.weather.kind === 'clear' || v.weather.kind === 'rain' || v.weather.kind === 'snow') &&
+        isUnit(v.weather.intensity)))
   );
 }

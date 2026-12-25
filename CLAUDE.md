@@ -142,6 +142,7 @@ export interface SaveV1 {
 export interface SaveV2 extends Omit<SaveV1, 'version'> {
   version: 2;
   terrainVersion: number;
+  weather?: { kind: 'clear' | 'rain' | 'snow'; intensity: number };
 }
 export function save(s: SaveV2): void;
 export function load(): SaveV2 | null;   // reads V1 too; null on absent or corrupt
