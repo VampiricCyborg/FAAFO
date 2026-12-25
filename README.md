@@ -85,7 +85,8 @@ The game starts on Medium, so choose Low on integrated graphics. The build also 
 ## Not implemented
 
 - Trees and rocks have no real collision: below 110 km/h you drive through them, above it they wreck the car.
-- One biome, one vehicle, no traffic, no water, no interiors.
+- One biome, one vehicle, no traffic, no interiors.
+- Buoyancy and water drag are not implemented: the car drives along the river bed. A drop down a waterfall can leave it on its side; press T.
 - The hood view replaces a cockpit, because the car model has no interior.
 - Headlights. Night is lit by the moon.
 - Touch and gamepad input.

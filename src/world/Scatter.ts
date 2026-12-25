@@ -1,7 +1,7 @@
 import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
 import { config } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
-import { roadDistance, sampleHeight, slopeAt } from './heightfield';
+import { riverDistance, roadDistance, sampleHeight, slopeAt } from './heightfield';
 
 // Decides where trees and rocks stand. Runs in the terrain worker.
 // Each chunk has its own generator, so load order cannot change the result.
@@ -43,6 +43,7 @@ export function buildScatter(seed: number, cx: number, cz: number): ScatterData 
       const wx = cx * size + x;
       const wz = cz * size + z;
       if (roadDistance(wx, wz) < config.roads.halfWidth + asset.roadGap) continue;
+      if (riverDistance(wx, wz) < config.rivers.bedWidth) continue;
       const y = sampleHeight(wx, wz);
       if (y > asset.maxAltitude) continue;
       if (slopeAt(wx, wz) > asset.maxSlope) continue;

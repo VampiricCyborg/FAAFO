@@ -4,7 +4,7 @@
  * put the car back on a road, and the golden heights are recorded per version
  * (`npm run goldens:write`).
  */
-export const TERRAIN_VERSION: number = 2;
+export const TERRAIN_VERSION: number = 3;
 
 // Every tunable constant lives here.
 export const config = {
@@ -74,7 +74,51 @@ export const config = {
     canyonRangeHigh: 0.7,
     maxRoadGradient: 0.18,
   },
+  rivers: {
+    regionHalf: 3000, // rivers exist within this distance of the origin
+    sourceSpacing: 1000, // one possible source per square this wide
+    sourceTries: 6,
+    sourceMin: 55, // altitudes a source may have
+    sourceMax: 130,
+    stepLength: 32, // metres walked at a time, to the lowest of a ring of points
+    ringPoints: 24,
+    maxTurn: 0.1, // cosine of the sharpest turn in one step
+    minDrop: 0.03, // metres every step and every point goes down by, at least
+    escapeSteps: 14, // how far to look for a way out of a hollow, in steps
+    maxCut: 16, // deepest trench it may dig to get out of a hollow
+    maxLength: 6000,
+    minLength: 700,
+    mergeRadius: 45,
+    smoothPasses: 3,
+    pointSpacing: 8,
+    bedWidth: 9,
+    bankWidth: 9,
+    cut: 3.4, // bed below the natural ground
+    depth: 1.1, // water above the bed
+    freeboard: 0.4, // banks above the water
+    leveeWidth: 14,
+    leveeSlope: 0.55,
+    minRadius: 26,
+    bendRounds: 200,
+    bankRounds: 12,
+    rapidDrop: 2.6, // a steeper fall than this between points is gathered into waterfalls
+    fallHeight: 11,
+    waterfallThreshold: 4,
+    waterReach: 0.7, // share of the bank the water runs under
+    pieceSegments: 40,
+    maxSprays: 3, // waterfalls with spray at once
+    sprayParticles: 220,
+    sprayHalf: 6, // metres
+    sprayHalfHeight: 4,
+    sprayRise: 1.6, // m/s
+    spraySize: 1.6,
+    sprayDistance: 220,
+    lipStart: 0.32, // where between two points a waterfall's face stands
+    lipEnd: 0.68,
+  },
   roads: {
+    riverClearance: 27, // metres from a river where building costs extra
+    riverPenalty: 10,
     regionHalf: 2000, // roads exist within this distance of the origin
     halfWidth: 4,
     shoulder: 3, // flat ground beside the road
@@ -169,6 +213,8 @@ export const config = {
     boxHalfHeight: 14,
     rainFall: 26, // m/s
     rainWind: 3.5,
+    rainLength: 0.55, // metres
+    snowSize: 0.075,
     snowFall: 1.7,
     snowWind: 0.8,
     snowDrift: 1.1,
@@ -327,6 +373,7 @@ export const config = {
     forest: [54, 92, 52],
     rock: [138, 124, 108],
     snow: [240, 245, 252],
+    water: [62, 118, 150],
   },
   audio: {
     gearTops: [35, 65, 95, 125, 150], // km/h

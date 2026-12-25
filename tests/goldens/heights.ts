@@ -1,6 +1,6 @@
 import { config } from '../../src/config';
 import { mulberry32 } from '../../src/core/rng';
-import { initHeightfield, sampleHeight } from '../../src/world/heightfield';
+import { initHeightfield, riverLines, sampleHeight } from '../../src/world/heightfield';
 
 // Shared by the golden test and `npm run goldens:write`, so both ask the same question.
 
@@ -18,7 +18,12 @@ export const points = Array.from({ length: 200 }, () => [
 
 export function goldenHeights(): GoldenHeight[] {
   initHeightfield(config.world.seed);
-  return points.slice(0, 20).map(([x, z]) => ({ x, z, height: sampleHeight(x, z) }));
+  // The scattered points miss every river, so each river adds its bed and its bank.
+  const onRivers = riverLines().flatMap((line) => {
+    const i = Math.floor(line.length / 6) * 3;
+    return [[line[i]!, line[i + 2]!], [line[i]! + 8, line[i + 2]!]] as const;
+  });
+  return [...points.slice(0, 20), ...onRivers].map(([x, z]) => ({ x, z, height: sampleHeight(x, z) }));
 }
 
 /** Relative to the project folder. */

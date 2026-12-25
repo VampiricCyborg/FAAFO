@@ -19,6 +19,7 @@ import { Vehicle } from './vehicle/Vehicle';
 import { VehicleInput } from './vehicle/VehicleInput';
 import { ChunkManager } from './world/ChunkManager';
 import { initHeightfield, sampleHeight } from './world/heightfield';
+import { RiverWater } from './world/riverMesh';
 import { createRoadMeshes } from './world/roadMesh';
 import { generateRoads } from './world/roadNetwork';
 import { nearestRoadPoint, type RoadData } from './world/Roads';
@@ -32,6 +33,7 @@ export class Game {
   readonly roads: RoadData;
   readonly sky: Sky;
   readonly weather: Weather;
+  private readonly rivers: RiverWater;
 
   private readonly input = new Input();
   private readonly vehicleInput = new VehicleInput();
@@ -89,6 +91,7 @@ export class Game {
 
     this.chunks = new ChunkManager(this.scene, this.world, this.metrics, seed, this.roads);
     this.scene.add(createRoadMeshes(this.roads));
+    this.rivers = new RiverWater(this.scene, this.roads.rivers);
     this.vehicle = new Vehicle(this.world);
     this.scene.add(this.vehicle.visual);
     this.spawn();
@@ -220,6 +223,13 @@ export class Game {
     else this.chaseCamera.update(this.vehicle, delta);
     weather.updateParticles(
       this.camera, this.renderer.domElement.height, this.sky.horizon, running ? delta : 0,
+    );
+    this.rivers.update(
+      this.camera,
+      this.renderer.domElement.height,
+      config.quality[this.quality].viewRadius * config.chunk.size,
+      this.sky.horizon,
+      running ? delta : 0,
     );
     if (this.colliderLines.visible) this.updateColliderLines();
 

@@ -1,5 +1,5 @@
 import { config } from '../config';
-import { initHeightfield, sampleHeight } from '../world/heightfield';
+import { initHeightfield, riverDistance, sampleHeight } from '../world/heightfield';
 import type { RoadData } from '../world/Roads';
 import { forestCover, initScatter } from '../world/Scatter';
 
@@ -61,6 +61,8 @@ function drawTile({ level, tx, tz }: MapRequest): ImageData {
       const trees =
         smoothstep(0.35, 0.75, cover) * (1 - smoothstep(100, 160, y)) * (1 - smoothstep(0.45, 0.58, slope));
       const high = smoothstep(0, t.snowLow, y);
+      // Wide enough to see at any zoom.
+      const wet = riverDistance(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step) < Math.max(config.rivers.bedWidth, step * 0.8);
       // Light from the north-west, as on printed maps.
       const light = (1 + (dx + dz) * 0.7) / Math.sqrt(1 + steep * steep);
       const shade = 0.35 + 0.65 * Math.max(0, Math.min(1.5, light));
@@ -69,7 +71,7 @@ function drawTile({ level, tx, tz }: MapRequest): ImageData {
         v += (m.forest[c]! - v) * trees * 0.75;
         v += (m.rock[c]! - v) * rock;
         v += (m.snow[c]! - v) * snow;
-        data[o + c] = v * shade;
+        data[o + c] = wet ? m.water[c]! : v * shade;
       }
       data[o + 3] = 255;
     }

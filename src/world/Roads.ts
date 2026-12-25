@@ -4,6 +4,8 @@ import { config } from '../config';
 export interface RoadData {
   /** Centre lines, one array of x, y, z triples per road, evenly spaced. */
   polylines: Float32Array[];
+  /** River bed lines, carried along so every realm carves the same rivers. */
+  rivers: Float32Array[];
 }
 
 export interface RoadHit {

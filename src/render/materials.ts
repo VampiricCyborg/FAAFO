@@ -138,6 +138,74 @@ terrainMaterial.onBeforeCompile = (shader) => {
     );
 };
 
+/** Ripples that tile: a sum of waves with whole numbers of crests across the texture. */
+function rippleNormals(): THREE.DataTexture {
+  const size = 128;
+  const random = mulberry32(2);
+  const waves = Array.from({ length: 14 }, () => {
+    const angle = random() * Math.PI * 2;
+    const count = 2 + random() * 9;
+    return { x: Math.round(Math.cos(angle) * count), y: Math.round(Math.sin(angle) * count), phase: random() * 6.28 };
+  });
+  const data = new Uint8Array(size * size * 4);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      let dx = 0;
+      let dy = 0;
+      for (const w of waves) {
+        const slope = Math.cos(((i * w.x + j * w.y) / size) * Math.PI * 2 + w.phase) * 0.055;
+        dx += slope * w.x;
+        dy += slope * w.y;
+      }
+      const scale = 127 / Math.hypot(dx, dy, 1);
+      data.set([128 - dx * scale, 128 - dy * scale, 128 + scale, 255], (j * size + i) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** One material for all rivers. The texture runs along the stream, so scrolling it flows downhill. */
+export function createWaterMaterial(time: { value: number }): THREE.Material {
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x2c6478,
+    roughness: 0.18,
+    transparent: true,
+    opacity: 0.82,
+    side: THREE.DoubleSide,
+    normalMap: rippleNormals(),
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.time = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float foam;\nvarying float vFoam;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFoam = foam;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float time;\nvarying float vFoam;')
+      .replace(
+        '#include <normal_fragment_maps>',
+        `float rush = mix(0.35, 1.4, vFoam);
+        vec3 ripple = texture2D(normalMap, vNormalMapUv - vec2(0.0, time * rush)).xyz
+          + texture2D(normalMap, vNormalMapUv * 2.3 - vec2(time * 0.04, time * rush * 1.7)).xyz - 1.0;
+        normal = normalize(tbn * vec3(ripple.xy * 0.3, 1.0));
+        float edge = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
+        #ifdef USE_FOG
+        diffuseColor.rgb = mix(diffuseColor.rgb, fogColor, edge * 0.6);
+        #endif
+        float froth = vFoam * (0.55 + 0.45 * smoothstep(-0.25, 0.35, ripple.x + ripple.y));
+        diffuseColor = mix(diffuseColor, vec4(0.92, 0.96, 1.0, 0.95), froth);`,
+      )
+      .replace('#include <fog_pars_fragment>', '')
+      .replace('uniform float time;', '#include <fog_pars_fragment>\nuniform float time;');
+  };
+  return material;
+}
+
 /** Asphalt with edge lines and a dashed centre line, drawn once at startup. */
 function roadTexture(): THREE.CanvasTexture {
   const width = 256;

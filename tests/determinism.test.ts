@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { config, TERRAIN_VERSION } from '../src/config';
 import { hashCoords, mulberry32 } from '../src/core/rng';
 import { load, save, terrainChanged, type SaveV1, type SaveV2 } from '../src/save/save';
-import { initHeightfield, roadDistance, sampleHeight } from '../src/world/heightfield';
+import { baseHeight, initHeightfield, riverLines, roadDistance, sampleHeight } from '../src/world/heightfield';
 import { generateRoads } from '../src/world/roadNetwork';
+import { atConfluence, bankPoints, generateRivers } from '../src/world/Rivers';
 import { nearestRoadPoint } from '../src/world/Roads';
 import { buildScatter, initScatter } from '../src/world/Scatter';
 import { buildTerrainData } from '../src/world/terrainData';
@@ -88,6 +89,56 @@ describe('roads', () => {
       const right = buildTerrainData(cx + dx + 1, cz, 0);
       for (let i = 0; i < 65; i++) {
         expect(here.positions[(i * 65 + 64) * 3 + 1]).toBe(right.positions[i * 65 * 3 + 1]);
+      }
+    }
+  });
+});
+
+describe('rivers', () => {
+  it('are identical for the same seed', () => {
+    const hilly = (x: number, z: number): number => 80 + 60 * Math.sin(x / 400) * Math.cos(z / 300) - x / 60;
+    const first = generateRivers(5, hilly);
+    expect(first.length).toBeGreaterThan(0);
+    expect(generateRivers(5, hilly)).toEqual(first);
+  });
+
+  it('descend at every point from source to end', () => {
+    expect(riverLines().length).toBeGreaterThan(5);
+    for (const line of riverLines()) {
+      for (let i = 4; i < line.length; i += 3) expect(line[i]!).toBeLessThan(line[i - 3]!);
+    }
+  });
+
+  it('keep their water above the bed and below the banks', () => {
+    // Roads fill rivers in where they cross, so this looks at the ground before roads.
+    let mouths = 0;
+    let checked = 0;
+    for (const line of riverLines()) {
+      for (let i = 0; i < line.length; i += 3) {
+        const water = line[i + 1]! + config.rivers.depth;
+        expect(baseHeight(line[i]!, line[i + 2]!)).toBeLessThan(water);
+        if (atConfluence(riverLines(), line, i)) {
+          mouths++;
+          continue;
+        }
+        const [ax, az, bx, bz] = bankPoints(line, i);
+        expect(baseHeight(ax, az)).toBeGreaterThan(water);
+        expect(baseHeight(bx, bz)).toBeGreaterThan(water);
+        checked++;
+      }
+    }
+    expect(mouths).toBeLessThan(checked * 0.05);
+  });
+
+  it('keep chunk edges matched where they cut the terrain', () => {
+    const { size } = config.chunk;
+    for (const line of riverLines()) {
+      const i = Math.floor(line.length / 6) * 3;
+      const [cx, cz] = [Math.floor(line[i]! / size), Math.floor(line[i + 2]! / size)];
+      const here = buildTerrainData(cx, cz, 0);
+      const right = buildTerrainData(cx + 1, cz, 0);
+      for (let k = 0; k < 65; k++) {
+        expect(here.positions[(k * 65 + 64) * 3 + 1]).toBe(right.positions[k * 65 * 3 + 1]);
       }
     }
   });

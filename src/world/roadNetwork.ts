@@ -1,6 +1,6 @@
 import { config } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
-import { baseHeight } from './heightfield';
+import { baseHeight, riverDistance, riverLines } from './heightfield';
 import type { RoadData } from './Roads';
 
 // Builds the road network once per world: a loop through valley floors, and
@@ -35,6 +35,7 @@ export function generateRoads(seed: number): RoadData {
     for (let i = 0; i < N; i++) heights[j * N + i] = baseHeight(world(i), world(j));
   }
   const taken = new Uint8Array(N * N); // cells close to a finished road
+  const rivers = riverLines();
 
   const random = mulberry32(hashCoords(seed, 100, 0));
   const nodes: Point[] = [];
@@ -62,7 +63,7 @@ export function generateRoads(seed: number): RoadData {
   const onLoop = new Uint8Array(N * N);
   for (const p of loopLine) onLoop[grid(p.z) * N + grid(p.x)] = 1;
   const first = findPath(heights, taken, hub, (i, j) => onLoop[j * N + i] === 1, null);
-  if (first.length < 3) return { polylines };
+  if (first.length < 3) return { polylines, rivers };
   const away = Math.atan2(first.at(-1)!.z - hub.z, first.at(-1)!.x - hub.x);
   const second = findPath(
     heights,
@@ -75,7 +76,7 @@ export function generateRoads(seed: number): RoadData {
     },
     null,
   );
-  if (second.length < 3) return { polylines };
+  if (second.length < 3) return { polylines, rivers };
 
   // Both ends finish exactly on the loop's centre line, at its height.
   const start = nearestIndex(loopLine, first.at(-1)!);
@@ -88,7 +89,7 @@ export function generateRoads(seed: number): RoadData {
   ];
   const line = shape(across, false);
   polylines.push(pack(line, profile(line, false, loopHeights[start], loopHeights[end]), false));
-  return { polylines };
+  return { polylines, rivers };
 }
 
 function nearestIndex(line: Point[], to: Point): number {
@@ -110,6 +111,7 @@ function gentlest(x: number, z: number): Point {
     for (let dz = -r.nodeSearch; dz <= r.nodeSearch; dz += 20) {
       const px = x + dx;
       const pz = z + dz;
+      if (riverDistance(px, pz) < r.riverClearance) continue;
       const h = baseHeight(px, pz);
       const cost =
         Math.abs(baseHeight(px + e, pz) - h) +
@@ -174,6 +176,8 @@ function findPath(
       if (taken[next] && Math.hypot(world(ni) - from.x, world(nj) - from.z) > r.separation * 2) {
         step *= r.crossingPenalty;
       }
+      // Cross rivers squarely; never follow their beds, however flat.
+      if (riverDistance(world(ni), world(nj)) < r.riverClearance) step *= r.riverPenalty;
       const total = cost[node]! + step;
       if (total >= cost[next]!) continue;
       cost[next] = total;

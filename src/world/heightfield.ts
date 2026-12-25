@@ -1,6 +1,7 @@
 import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
 import { config } from '../config';
 import { hashCoords, mulberry32 } from '../core/rng';
+import { generateRivers, Rivers } from './Rivers';
 import { Roads, type RoadData } from './Roads';
 
 // The single source of truth for terrain height. World coordinates only.
@@ -16,6 +17,8 @@ let canyons: NoiseFunction2D;
 let canyonWarpX: NoiseFunction2D;
 let canyonWarpZ: NoiseFunction2D;
 let roads: Roads | null = null;
+let rivers: Rivers;
+let riversSeed = NaN;
 
 function noiseLayer(seed: number, layer: number): NoiseFunction2D {
   return createNoise2D(mulberry32(hashCoords(seed, layer, 0)));
@@ -31,6 +34,10 @@ export function initHeightfield(seed: number, roadData?: RoadData): void {
   canyons = noiseLayer(seed, 6);
   canyonWarpX = noiseLayer(seed, 7);
   canyonWarpZ = noiseLayer(seed, 8);
+  // The same every time for a seed, so only made once per realm.
+  if (roadData) rivers = new Rivers(roadData.rivers);
+  else if (riversSeed !== seed) rivers = new Rivers(generateRivers(seed, landHeight));
+  riversSeed = seed;
   // Needs the noise above, to know where roads cross canyons.
   roads = roadData ? new Roads(roadData, canyonAt) : null;
 }
@@ -133,8 +140,8 @@ function canyonProfile(wx: number, wz: number, mountain: number): number {
   return lowland * (1 - smoothstep(t.canyonFloorHalf, reach, metres));
 }
 
-/** Terrain before road flattening. Only road generation may call this. */
-export function baseHeight(wx: number, wz: number): number {
+/** Terrain before rivers and roads. */
+function landHeight(wx: number, wz: number): number {
   const wf = 1 / t.warpWavelength;
   const x = wx + warpX(wx * wf, wz * wf) * t.warpAmplitude;
   const z = wz + warpZ(wx * wf, wz * wf) * t.warpAmplitude;
@@ -150,6 +157,21 @@ export function baseHeight(wx: number, wz: number): number {
   // beside it, so it can be driven along.
   const floor = massif(x, z, 0, 1) * t.canyonFloorShare - t.canyonDepth;
   return height + (Math.min(floor, height - t.canyonDepth * 0.5) - height) * canyon;
+}
+
+/** Terrain before road flattening. Only road generation may call this. */
+export function baseHeight(wx: number, wz: number): number {
+  return rivers.carve(wx, wz, landHeight(wx, wz));
+}
+
+/** River bed lines: x, bed height, z triples, source first. */
+export function riverLines(): Float32Array[] {
+  return rivers.lines;
+}
+
+/** Metres to the nearest river centre line, or Infinity when none is close. */
+export function riverDistance(wx: number, wz: number): number {
+  return rivers.nearestDistance(wx, wz);
 }
 
 export function sampleHeight(wx: number, wz: number): number {
