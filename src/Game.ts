@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { config } from './config';
+import { config, TERRAIN_VERSION } from './config';
 import { ChaseCamera } from './camera/ChaseCamera';
 import { FlyCamera } from './camera/FlyCamera';
 import { Input } from './core/Input';
@@ -9,7 +9,7 @@ import { CarAudio } from './audio/CarAudio';
 import { setTerrainDetail } from './render/materials';
 import { createRenderer, handleResize } from './render/renderer';
 import { Sky } from './render/sky';
-import { load, save, type Quality } from './save/save';
+import { load, save, terrainChanged, type Quality } from './save/save';
 import { Hud } from './ui/hud';
 import { Minimap } from './ui/minimap';
 import { createTuningPanel } from './ui/tuning';
@@ -20,7 +20,7 @@ import { ChunkManager } from './world/ChunkManager';
 import { initHeightfield, sampleHeight } from './world/heightfield';
 import { createRoadMeshes } from './world/roadMesh';
 import { generateRoads } from './world/roadNetwork';
-import type { RoadData } from './world/Roads';
+import { nearestRoadPoint, type RoadData } from './world/Roads';
 
 const scratch = new THREE.Vector3();
 
@@ -64,6 +64,7 @@ export class Game {
   private sinceSave = 0;
   private wasted = false;
   private roofTime = 0;
+  private repositioned = false; // the save was from other terrain
 
   private lastTime = -1; // -1: no previous frame to measure from
   private accumulator = 0;
@@ -123,7 +124,11 @@ export class Game {
         this.setTime(config.sky.startTime);
         this.play();
       },
-      onContinue: () => this.play(),
+      onContinue: () => {
+        this.play();
+        if (this.repositioned) this.hud.showNotice('Terrain changed, car repositioned');
+        this.repositioned = false;
+      },
       onPause: (paused) => {
         this.playing = !paused;
         this.saveNow();
@@ -143,7 +148,12 @@ export class Game {
     const saved = load();
     const usable = saved !== null && saved.seed === seed;
     if (usable) {
-      this.vehicle.placeAt(scratch.fromArray(saved.car.p), new THREE.Quaternion(...saved.car.q));
+      if (terrainChanged(saved)) {
+        this.respawn(saved.car.p[0], saved.car.p[2]);
+        this.repositioned = true;
+      } else {
+        this.vehicle.placeAt(scratch.fromArray(saved.car.p), new THREE.Quaternion(...saved.car.q));
+      }
       this.timeOfDay = saved.timeOfDay;
       this.quality = saved.settings.quality;
       this.volume = saved.settings.volume;
@@ -272,7 +282,8 @@ export class Game {
     this.sinceSave = 0;
     const { position: p, rotation: r } = this.vehicle;
     save({
-      version: 1,
+      version: 2,
+      terrainVersion: TERRAIN_VERSION,
       seed: config.world.seed,
       car: { p: [p.x, p.y, p.z], q: [r.x, r.y, r.z, r.w] },
       timeOfDay: this.timeOfDay,
@@ -302,37 +313,21 @@ export class Game {
     this.chaseCamera.snap();
   }
 
-  /** Puts the car on the nearest point of any road, facing the way it was mostly heading. */
-  private returnToRoad(): void {
-    const { position, rotation } = this.vehicle;
-    let nearest = Infinity;
-    let x = 0;
-    let z = 0;
-    let alongX = 0;
-    let alongZ = 0;
-    for (const line of this.roads.polylines) {
-      for (let i = 0; i + 5 < line.length; i += 3) {
-        const ax = line[i]!;
-        const az = line[i + 2]!;
-        const dx = line[i + 3]! - ax;
-        const dz = line[i + 5]! - az;
-        const along = ((position.x - ax) * dx + (position.z - az) * dz) / (dx * dx + dz * dz || 1);
-        const t = Math.max(0, Math.min(1, along));
-        const px = ax + dx * t;
-        const pz = az + dz * t;
-        const distance = Math.hypot(position.x - px, position.z - pz);
-        if (distance >= nearest) continue;
-        nearest = distance;
-        x = px;
-        z = pz;
-        alongX = dx;
-        alongZ = dz;
-      }
-    }
-    scratch.set(0, 0, 1).applyQuaternion(rotation);
-    const way = scratch.x * alongX + scratch.z * alongZ < 0 ? -1 : 1;
+  /**
+   * Puts the car at rest on the road nearest to a world position. It faces along
+   * the road, whichever way is closer to (facingX, facingZ).
+   */
+  private respawn(wx: number, wz: number, facingX = 0, facingZ = 0): void {
+    const { x, z, alongX, alongZ } = nearestRoadPoint(this.roads, wx, wz);
+    const way = facingX * alongX + facingZ * alongZ < 0 ? -1 : 1;
     scratch.set(x, sampleHeight(x, z) + config.vehicle.spawnHeight, z);
     this.vehicle.resetTo(scratch, Math.atan2(alongX * way, alongZ * way));
+  }
+
+  private returnToRoad(): void {
+    const { position, rotation } = this.vehicle;
+    scratch.set(0, 0, 1).applyQuaternion(rotation);
+    this.respawn(position.x, position.z, scratch.x, scratch.z);
     this.setWasted(false);
     this.chaseCamera.snap();
   }

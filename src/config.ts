@@ -1,3 +1,11 @@
+/**
+ * Every change to noise octaves, amplitudes, warping, shaping, or anything else
+ * that alters sampleHeight output must increment this. Saves from another version
+ * put the car back on a road, and the golden heights are recorded per version
+ * (`npm run goldens:write`).
+ */
+export const TERRAIN_VERSION: number = 1;
+
 // Every tunable constant lives here.
 export const config = {
   loop: {

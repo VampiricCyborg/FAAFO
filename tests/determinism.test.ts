@@ -1,21 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { config } from '../src/config';
+import { config, TERRAIN_VERSION } from '../src/config';
 import { hashCoords, mulberry32 } from '../src/core/rng';
-import { load, save, type SaveV1 } from '../src/save/save';
+import { load, save, terrainChanged, type SaveV1, type SaveV2 } from '../src/save/save';
 import { initHeightfield, roadDistance, sampleHeight } from '../src/world/heightfield';
 import { generateRoads } from '../src/world/roadNetwork';
+import { nearestRoadPoint } from '../src/world/Roads';
 import { buildScatter, initScatter } from '../src/world/Scatter';
 import { buildTerrainData } from '../src/world/terrainData';
+import { goldenFile, goldenHeights, points } from './goldens/heights';
 
 // Never weaken these. See "Determinism and testing" in FAAFO.md.
 
 beforeEach(() => initHeightfield(config.world.seed));
-
-const probe = mulberry32(99);
-const points = Array.from({ length: 200 }, () => [
-  (probe() - 0.5) * 20000,
-  (probe() - 0.5) * 20000,
-] as const);
 
 describe('rng', () => {
   it('repeats for the same seed and differs between coordinates', () => {
@@ -97,6 +93,17 @@ describe('roads', () => {
   });
 });
 
+describe('respawning', () => {
+  it('finds a point on a centre line from anywhere', () => {
+    const roads = generateRoads(config.world.seed);
+    initHeightfield(config.world.seed, roads);
+    for (const [x, z] of points) {
+      const p = nearestRoadPoint(roads, x, z);
+      expect(roadDistance(p.x, p.z)).toBeLessThan(0.01);
+    }
+  });
+});
+
 describe('scatter', () => {
   const { seed } = config.world;
   const keys = [[0, 0], [1, 0], [-9, 4], [8, -3]] as const;
@@ -143,10 +150,13 @@ describe('LOD', () => {
 });
 
 describe('golden heights', () => {
-  // Re-record only in tasks 1.3 and 3.2, with explicit approval.
-  it('match the recorded snapshot', () => {
-    const golden = points.slice(0, 20).map(([x, z]) => ({ x, z, height: sampleHeight(x, z) }));
-    expect(golden).toMatchSnapshot();
+  const goldens = import.meta.glob('./goldens/*.json', { eager: true, import: 'default' });
+  it('match the recording for this terrain version', () => {
+    const recorded = goldens[goldenFile(TERRAIN_VERSION).replace('tests/', './')];
+    if (!recorded) {
+      expect.fail(`No golden heights for terrain version ${TERRAIN_VERSION}. If the change is meant, run \`npm run goldens:write\`.`);
+    }
+    expect(goldenHeights()).toEqual(recorded);
   });
 });
 
@@ -156,8 +166,9 @@ describe('save', () => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => void storage.set(key, value),
   });
-  const good: SaveV1 = {
-    version: 1,
+  const good: SaveV2 = {
+    version: 2,
+    terrainVersion: TERRAIN_VERSION,
     seed: 5,
     car: { p: [1.5, -2, 3], q: [0, 0.6, 0, 0.8] },
     timeOfDay: 0.4,
@@ -170,6 +181,18 @@ describe('save', () => {
     expect(load()).toEqual(good);
   });
 
+  it('reads version 1 saves as terrain version 1', () => {
+    const { terrainVersion: _, ...rest } = good;
+    const old: SaveV1 = { ...rest, version: 1 };
+    store(JSON.stringify(old));
+    expect(load()).toEqual({ ...good, terrainVersion: 1 });
+  });
+
+  it('knows when the terrain has changed', () => {
+    expect(terrainChanged(good)).toBe(false);
+    expect(terrainChanged({ ...good, terrainVersion: TERRAIN_VERSION - 1 })).toBe(true);
+  });
+
   it('returns null instead of throwing on anything unusable', () => {
     storage.clear();
     expect(load()).toBeNull();
@@ -177,7 +200,9 @@ describe('save', () => {
       '{oops',
       'null',
       '[]',
-      JSON.stringify({ ...good, version: 2 }),
+      JSON.stringify({ ...good, version: 3 }),
+      JSON.stringify({ ...good, version: undefined }),
+      JSON.stringify({ ...good, terrainVersion: undefined }),
       JSON.stringify({ ...good, car: undefined }),
       JSON.stringify({ ...good, car: { ...good.car, p: [1, null, 3] } }),
       JSON.stringify({ ...good, settings: { quality: 'ultra', volume: 0 } }),

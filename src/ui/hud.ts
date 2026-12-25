@@ -26,6 +26,8 @@ export class Hud {
   private readonly sound = element('sound');
   private readonly creativeBox = element<HTMLInputElement>('creative');
   private readonly wasted = element('wasted');
+  private readonly notice = element('notice');
+  private noticeTimer = 0;
   private shownSpeed = -1;
   private started = false;
   private volume = 0;
@@ -80,6 +82,14 @@ export class Hud {
   showWasted(on: boolean): void {
     this.wasted.hidden = !on;
     document.body.classList.toggle('wasted', on);
+  }
+
+  /** A short message that goes away by itself. */
+  showNotice(text: string): void {
+    this.notice.textContent = text;
+    this.notice.hidden = false;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => (this.notice.hidden = true), 6000);
   }
 
   showTitle(canContinue: boolean): void {

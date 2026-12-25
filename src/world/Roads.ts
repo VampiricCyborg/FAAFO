@@ -11,6 +11,38 @@ export interface RoadHit {
   height: number; // road height there, blended where roads run close together
 }
 
+/** A point on a centre line and the direction of the road there, not normalised. */
+export interface RoadPoint {
+  x: number;
+  z: number;
+  alongX: number;
+  alongZ: number;
+}
+
+/** The nearest point of any road, however far away. */
+export function nearestRoadPoint(data: RoadData, wx: number, wz: number): RoadPoint {
+  const point: RoadPoint = { x: wx, z: wz, alongX: 0, alongZ: 1 };
+  let nearest = Infinity;
+  for (const line of data.polylines) {
+    for (let i = 0; i + 5 < line.length; i += 3) {
+      const ax = line[i]!;
+      const az = line[i + 2]!;
+      const dx = line[i + 3]! - ax;
+      const dz = line[i + 5]! - az;
+      const along = ((wx - ax) * dx + (wz - az) * dz) / (dx * dx + dz * dz || 1);
+      const t = Math.max(0, Math.min(1, along));
+      const distance = Math.hypot(wx - ax - dx * t, wz - az - dz * t);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      point.x = ax + dx * t;
+      point.z = az + dz * t;
+      point.alongX = dx;
+      point.alongZ = dz;
+    }
+  }
+  return point;
+}
+
 const { regionHalf, halfWidth, shoulder, falloff } = config.roads;
 const CELL = 32;
 const REACH = halfWidth + shoulder + falloff;

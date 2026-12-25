@@ -291,8 +291,14 @@ export interface SaveV1 {
   timeOfDay: number;
   settings: { quality: 'low' | 'medium' | 'high'; volume: number };
 }
-export function save(s: SaveV1): void;
-export function load(): SaveV1 | null;   // null on absent, corrupt or old
+// terrainVersion is TERRAIN_VERSION from config.ts. On a mismatch the car is put
+// back on the nearest road; seed, time and settings are kept.
+export interface SaveV2 extends Omit<SaveV1, 'version'> {
+  version: 2;
+  terrainVersion: number;
+}
+export function save(s: SaveV2): void;
+export function load(): SaveV2 | null;   // reads V1 too; null on absent or corrupt
 ```
 
 The `sampleHeight` comment is the most important one in the file. Four separate systems query terrain height, and if any of them computes it independently — an agent will be tempted to, for speed — you get a car floating above the visible ground, or trees sunk into it, and the cause is extremely hard to find.
@@ -331,7 +337,7 @@ Vehicle forces are applied before the Rapier step, never after. Chunk streaming 
 
 Write almost no tests. Write these four — the first two in week 1, scatter with 3.4, save with 4.3 — and never delete them — they are the only ones that pay for themselves on a project this size, and they catch the exact failures an agent introduces.
 
-1. **Golden heights.** Twenty fixed world coordinates, their heights recorded to a snapshot file. Any change to the noise pipeline that alters them fails loudly. This is what stops an agent “improving” the terrain shaping and silently breaking your saves. Re-record the snapshot only in tasks 1.3 and 3.2, each time with explicit approval.
+1. **Golden heights.** Twenty fixed world coordinates, their heights recorded to a snapshot file. Any change to the noise pipeline that alters them fails loudly. Recorded per `TERRAIN_VERSION` in `tests/goldens/`; a new version needs `npm run goldens:write`. This is what stops an agent “improving” the terrain shaping and silently breaking your saves. Re-record the snapshot only in tasks 1.3 and 3.2, each time with explicit approval.
 2. **Chunk edge continuity.** For a set of adjacent chunk pairs, every vertex on the shared edge must match to within a floating-point epsilon. This is the seam test, and it will fail the first time someone passes a local coordinate where a world coordinate belongs.
 3. **Scatter determinism.** Generate the scatter set for one chunk twice, in different orders, and assert identical positions. Catches shared mutable RNG state — a very common agent bug, since the natural implementation is one module-level generator.
 4. **Save round-trip.** Serialize, deserialize, assert deep equality; then feed in malformed JSON, a missing field, and a wrong version, and assert `load()` returns null rather than throwing.
