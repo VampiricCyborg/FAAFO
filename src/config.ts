@@ -143,6 +143,9 @@ export const config = {
     rollInertiaScale: 1.6,
     centreOfMassY: -0.3, // below the middle of the body
     angularDamping: 0.6,
+    // Only with all four wheels off the ground: stops jumps turning into rollovers.
+    airAngularDamping: 4,
+    airLevelling: 8000, // N m, towards upright
     halfWidth: 1.05,
     halfHeight: 0.5,
     halfLength: 1.95,

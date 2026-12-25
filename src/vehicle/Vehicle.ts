@@ -101,7 +101,7 @@ export class Vehicle {
     return this.sliding;
   }
 
-  /** Pushes mass and damping into Rapier. Call after editing those values. */
+  /** Pushes mass into Rapier. Call after editing those values. */
   applyTuning(): void {
     const v = config.vehicle;
     const m = v.mass / 3;
@@ -119,7 +119,6 @@ export class Vehicle {
       { x: 0, y: 0, z: 0, w: 1 },
       true,
     );
-    this.body.setAngularDamping(v.angularDamping);
   }
 
   step(input: VehicleInputState, world: RAPIER.World, dt: number): void {
@@ -278,6 +277,13 @@ export class Vehicle {
       this.body.addForceAtPoint(force, contact, true);
     }
     this.sliding = sliding;
+
+    const airborne = this.grounded === 0;
+    this.body.setAngularDamping(airborne ? v.airAngularDamping : v.angularDamping);
+    if (airborne) {
+      force.set(-up.z, 0, up.x).multiplyScalar(v.airLevelling); // up x world up
+      this.body.addTorque(force, true);
+    }
   }
 
   /** Reads the result of the physics step. Call straight after world.step(). */
