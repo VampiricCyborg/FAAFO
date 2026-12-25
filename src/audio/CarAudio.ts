@@ -42,12 +42,15 @@ export class CarAudio {
     const pitch = a.idleHz + (a.topHz - a.idleHz) * Math.max(0, revs);
 
     const on = playing ? 1 : 0;
-    engine.forEach((osc, i) => osc.frequency.setTargetAtTime(pitch * a.partials[i]!, now, 0.06));
-    engineFilter.frequency.setTargetAtTime(250 + revs * 700 + throttle * 900, now, 0.08);
-    engineGain.gain.setTargetAtTime(on * (0.1 + revs * 0.08 + throttle * 0.14), now, 0.08);
+    const smooth = a.engineSmoothing;
+    engine.forEach((osc, i) => osc.frequency.setTargetAtTime(pitch * a.partials[i]!, now, smooth));
+    const cutoff = a.engineCutoff + revs * a.engineRevCutoff + throttle * a.engineThrottleCutoff;
+    const level = a.engineGain + revs * a.engineRevGain + throttle * a.engineThrottleGain;
+    engineFilter.frequency.setTargetAtTime(cutoff, now, smooth);
+    engineGain.gain.setTargetAtTime(on * level, now, smooth);
     const rush = Math.min(1, speed / 140);
     windFilter.frequency.setTargetAtTime(300 + rush * 900, now, 0.2);
-    windGain.gain.setTargetAtTime(on * rush * rush * 0.4, now, 0.2);
+    windGain.gain.setTargetAtTime(on * rush * rush * a.windGain, now, 0.2);
     tyreGain.gain.setTargetAtTime(on * vehicle.skid * 0.25, now, 0.06);
   }
 
@@ -60,8 +63,9 @@ export class CarAudio {
     const engineFilter = new BiquadFilterNode(context, { type: 'lowpass', frequency: 400 });
     engineFilter.connect(engineGain).connect(master);
     const engine = config.audio.partials.map((_, i) => {
-      const osc = new OscillatorNode(context, { type: i === 0 ? 'sawtooth' : 'triangle' });
-      osc.connect(engineFilter);
+      const osc = new OscillatorNode(context, { type: 'triangle' });
+      const gain = new GainNode(context, { gain: config.audio.partialGains[i]! });
+      osc.connect(gain).connect(engineFilter);
       osc.start();
       return osc;
     });

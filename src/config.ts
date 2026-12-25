@@ -241,9 +241,18 @@ export const config = {
   audio: {
     gearTops: [35, 65, 95, 125, 150], // km/h
     gearOverlap: 0.55,
-    idleHz: 38,
-    topHz: 135,
-    partials: [1, 1.5, 2.01],
+    idleHz: 50,
+    topHz: 105,
+    partials: [1, 2.005, 3], // slightly off, so the tone drifts instead of droning
+    partialGains: [0.4, 0.35, 0.25],
+    engineGain: 0.26, // idling; revs and throttle add to it
+    engineRevGain: 0.02,
+    engineThrottleGain: 0.04,
+    engineCutoff: 320, // Hz; higher is brighter and buzzier
+    engineRevCutoff: 180,
+    engineThrottleCutoff: 120,
+    engineSmoothing: 0.22, // seconds; softens gear changes and the pedal
+    windGain: 0.11,
   },
   metrics: {
     refreshMs: 250,
