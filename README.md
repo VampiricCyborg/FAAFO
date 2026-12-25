@@ -2,14 +2,22 @@
 
 Drive an SUV through an endless, procedurally generated world in the browser: snowy mountains that fade into red desert, and Kessler Null, a neon city where fixers pay for fast, quiet driving. Take their contracts, or ignore them and follow the 10 km loop road into the wilderness.
 
-**[Play it in your browser](https://vampiriccyborg.github.io/FAAFO/)** (desktop, with a keyboard) · **[Watch 30 seconds of driving](docs/driving.mp4)** (an earlier version, before the desert and the city)
+**[Play it in your browser](https://vampiriccyborg.github.io/FAAFO/)** (desktop, with a keyboard)
+
+[![Thirty seconds of driving: pine mountains, a river bridge, snowfall, a desert canyon and tunnel, red cliffs, the road to the city at dusk, and neon streets in the rain](docs/driving.webp)](docs/driving.mp4)
+
+*30 seconds through every kind of terrain. Click it for the full-quality video.*
 
 Built with TypeScript, three.js and Rapier. No framework and no game engine.
 
-![Kessler Null at night, seen from the desert](docs/city-night.jpg)
-![A city street in the rain, under neon signs](docs/city-street.jpg)
-![The road through the desert, below a red cliff](docs/desert.jpg)
-![Driving through a pine forest below snowy peaks](docs/forest-road.jpg)
+## Pictures
+
+| | |
+| --- | --- |
+| ![Kessler Null at night, seen from the desert](docs/city-night.jpg) Kessler Null at night | ![A city street in the rain, under neon signs](docs/city-street.jpg) Its streets in the rain |
+| ![The road through the desert, below a red cliff](docs/desert.jpg) Desert | ![Driving through a pine forest below snowy peaks](docs/forest-road.jpg) Pine forest |
+| ![A curved bridge over a river valley](docs/river-bridge.jpg) River bridge | ![A mountain road in snowfall](docs/snow.jpg) Snowfall |
+| ![A canyon road leading into a tunnel](docs/tunnel.jpg) Canyon and tunnel | ![The road to the city at sunset](docs/dusk.jpg) The city road at dusk |
 
 ## What is in it
 
