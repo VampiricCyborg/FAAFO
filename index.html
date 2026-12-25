@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FAAFO</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      #game { display: block; width: 100vw; height: 100vh; }
+      #metrics {
+        position: fixed; top: 8px; left: 8px; margin: 0; padding: 8px 10px;
+        font: 12px/1.4 Consolas, monospace; color: #fff; background: rgb(0 0 0 / 65%);
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
